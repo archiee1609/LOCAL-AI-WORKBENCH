@@ -4,205 +4,143 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
 [![Streamlit](https://img.shields.io/badge/Frontend-Streamlit-FF4B4B.svg)](https://streamlit.io/)
-[![Ollama](https://img.shields.io/badge/Ollama-Connected-black.svg)](https://ollama.com/)
-[![Tests](https://img.shields.io/badge/Tests-55%20Passed-brightgreen.svg)]()
+[![Ollama](https://img.shields.io/badge/Ollama-Local%20LLM-black.svg)](https://ollama.com/)
 
-**Isotope - AI Companion** (**Isotope**) is a cross-platform, local-first AI companion and workstation that delivers comprehensive AI capabilities across **Windows**, **macOS** (Apple Silicon M1/M2/M3/M4 & Intel), and **Linux** (Ubuntu, Debian, Fedora, Arch) through a single unified interface:
-
-1. **⚡ Dynamic Resource Detection & Auto Load Balancing**: Real-time telemetry monitoring CPU load, host RAM, and GPU VRAM headroom. Automatically calculates optimal Ollama CPU thread allocation (preventing UI freezes), bounds safe context token limits, tunes prompt batching, and dynamically sets ComfyUI memory modes (`--highvram`, `--medvram`, `--lowvram`, or `--cpu`) to prevent Out-Of-Memory (OOM) crashes.
-2. **All-in-One Power Studio (Flagship Interface)**: Unified power chat combining conversational AI, multi-file uploads (up to 5 documents simultaneously for resume vs JD or code comparison), in-chat image generation (`/image`), executive report generation (`/report`), coding assistance (`/code`), vision understanding, and tool execution in a single thread.
-3. **🧠 Multi-AI Tool Memory Hub**: Import, manage, and toggle persistent memory snippets from **ChatGPT**, **Claude**, **Cursor**, **GitHub Copilot**, and **Gemini**. Active memories are automatically composed and injected into local Ollama system prompts.
-4. **🎨 Auto-Starting ComfyUI Image Lab**: Native adapter for local ComfyUI. Automatically starts alongside the Ollama server with hardware-adaptive acceleration across all major GPU vendors (NVIDIA CUDA, AMD ROCm, Intel Arc XPU, Apple Silicon Metal MPS, or multi-threaded CPU).
-5. **Hardware Discovery & Diagnostics Engine**: Dynamic hardware scanner discovering host OS, CPU threads, physical cores, system RAM, and GPU accelerator details across **NVIDIA**, **AMD**, **Intel**, **Apple Silicon**, and **Qualcomm Snapdragon** with hybrid memory overflow protection (`OLLAMA_FLASH_ATTENTION=false`).
-6. **💡 Hardware-Aware LLM Recommendation & Downloader Engine**: Analyzes host CPU cores, RAM headroom, and dedicated/unified GPU VRAM to suggest optimal Ollama models to download across Daily Driver, Coding, Deep Reasoning, Lightweight, and Vision categories with 1-click batch installation and progress tracking.
-7. **Report Generator Engine**: Generates executive summaries, codebase architecture audits, and test compliance reports with 1-click Markdown export and workspace saving.
-8. **General-Purpose AI Chatbot**: Real-time streaming conversation with locally hosted Ollama models, conversation persistence, search, editing, and parameter tuning.
-9. **AI Assistant with Practical Tools**: Sandboxed backend tool execution loop with Calculator, DateTime, File Read/Search, Document Summarizer, JSON Validator, File Creator, Test Runner, and Git status inspection.
-10. **Vision Multimodal Studio**: Image-understanding workspace supporting visual inputs on compatible multimodal models (such as `llama3.2:latest` or `gemma4:12b`).
-11. **Coding Agent**: Workspace inspection, unified diff computation, human-in-the-loop approval workflow, safe file patching, sandboxed test execution (`pytest`), and Git diff tracking.
-12. **Native Streamlit Interface**: Clean, professional, pure light-mode Streamlit dashboard with dedicated tabs for All-in-One Studio, Memory Hub, ComfyUI Image Lab, Coding Agent, Vision, and Tools.
-13. **🎙️ Voice & Audio Chat Studio**: Complete hands-free two-way conversational voice chat running 100% locally. Features an inline mic button in the chat prompt, a dedicated Voice & Audio Chat Studio navigation option, sub-millisecond silence pre-screening, universal PyAV audio resampling, and natural offline Text-to-Speech audio response playback.
+**Isotope - AI Companion** (`LOCAL-AI-WORKBENCH`) is a local-first AI workspace built with **Ollama**, **FastAPI**, and **Streamlit** across **Windows**, **macOS**, and **Linux**.
 
 ---
 
-## 🚀 Quick Start Guide
+## Key Features
+
+* **Unified Chat Workspace (`💬 Chat`)**:
+  * Real-time streaming with locally hosted Ollama models and an active model selector docked inside the chat input bar.
+  * Persistent per-user conversation history via the **Recent Chats** popover (`New Chat`, inline rename, pin/unpin, search filter, and delete).
+  * Native `+` multi-file attachments in the chat input (up to 5 files: PDF, DOCX, spreadsheets, code, and images).
+  * **Topic-Aware Context Routing**: Automatically isolates follow-up requests across different topics inside a single chat session so unrelated tasks (such as drafting emails) do not pull in previous device lookups.
+* **Lenovo Field & Technical Integrations**:
+  * **Automatic PSREF Spec Lookup**: Entering a Lenovo Machine Type (`MT`, e.g. `83J2`) or Machine Type Model (`MTM`, e.g. `83J2003NIN`) in chat automatically fetches and cites official specifications from `psref.lenovo.com` with local SQLite caching (or query directly with `/psref`).
+  * **Lenovo Tips & Issues (`📚 Lenovo Tips & Issues`)**: Full-text indexed knowledge base (`Tips & Resources/`) covering workbooks, periodic CSV/Markdown updates, and inline part-removal video playback. Surfaced automatically when explicitly requested (`/tips` or asking for tips/known issues/removal videos).
+  * **SOPs & Policies Knowledge Base**: Automatically indexes PDFs and policy images with OCR from `SOPs & Policies/` and injects relevant snippets strictly for policy/process questions or `/sop`.
+* **In-Chat Commands & Agents**:
+  * `/report` — Synthesizes structured executive reports with downloadable **PDF**, **DOCX**, **XLSX**, **PPTX**, **HTML**, and **ZIP** bundles.
+  * `/code` — Workspace inspection, unified diffs, approval-based file edits, and sandboxed `pytest` runs.
+  * `/search` — Live web search & Wikipedia lookup (respects privacy toggle).
+  * `/pull <model>` — Pull Ollama models directly inside chat with live progress tracking.
+* **Multi-User Auth, RBAC & Admin Console**:
+  * Directory sync from `Account Management.xlsx` into SQLite with strict per-user chat isolation and separate per-user workspaces (`workspace/<username>/`).
+  * Admin tabs for **👥 Account Management** (users, password management, hardware-tuned model advisor & downloader, Settings, SQLite hot backups, AI Tool Memory Hub) and **📊 Audit & Analytics** (token usage, active users, and event logs).
+* **Dynamic Hardware Load Balancing & Voice**:
+  * Live CPU, RAM, and GPU telemetry (NVIDIA, AMD, Intel, Apple Silicon, Qualcomm) that automatically tunes Ollama thread allocation and safe context limits.
+  * Voice transcription & offline TTS endpoints (`/api/voice`) with PyAV audio resampling.
+
+---
+
+## Quick Start
 
 ### Prerequisites
-* **Operating System**: Windows 10/11, macOS 12+ (Apple Silicon or Intel), or Linux (Ubuntu 20.04+, Debian, Fedora, Arch).
-* **Python**: Python 3.10+ (tested on Python 3.10, 3.11, 3.12, and 3.14).
-* **Ollama**: Installed from [ollama.com](https://ollama.com) (or `brew install ollama` on macOS / `curl -fsSL https://ollama.com/install.sh | sh` on Linux).
-* **Node.js 18+** & npm (optional, only required if compiling the React SPA).
+* **Python**: `3.10+`
+* **Ollama**: Installed locally from [ollama.com](https://ollama.com) (listens on `http://127.0.0.1:11434`)
+* **Node.js `18+`** *(optional, only needed if building the React SPA in `frontend/`)*
 
----
+### Installation
 
-### Installation & Launch
-
-#### On macOS & Linux
-
-1. **Automated Setup**:
-   ```bash
-   chmod +x scripts/*.sh
-   ./scripts/install.sh
-   ```
-
-2. **Launch All-in-One Streamlit Studio (Recommended)**:
-   ```bash
-   ./scripts/start_streamlit.sh
-   ```
-   *Isotope automatically launches Ollama and opens [http://127.0.0.1:8501](http://127.0.0.1:8501).*
-
-3. **Launch FastAPI Backend & Web Interface**:
-   ```bash
-   ./scripts/start.sh
-   ```
-
-4. **Stop All Services**:
-   ```bash
-   ./scripts/stop.sh
-   ```
-
----
-
-#### On Windows
-
-1. **Automated Setup**:
-   ```cmd
-   scripts\install.bat
-   ```
-   *Or via PowerShell:*
-   ```powershell
-   .\scripts\install.ps1
-   ```
-
-2. **Launch All-in-One Streamlit Studio (Recommended)**:
-   ```cmd
-   scripts\start_streamlit.bat
-   ```
-   *Or via PowerShell:*
-   ```powershell
-   .\scripts\start_streamlit.ps1
-   ```
-   *Or directly:*
-   ```cmd
-   python streamlit_app.py
-   ```
-   *Isotope opens automatically at [http://127.0.0.1:8501](http://127.0.0.1:8501).*
-
-3. **Launch FastAPI Backend & Web Interface**:
-   ```cmd
-   scripts\start.bat
-   ```
-   *Or via PowerShell:*
-   ```powershell
-   .\scripts\start.ps1
-   ```
-
-4. **Stop All Services**:
-   ```cmd
-   scripts\stop.bat
-   ```
-
----
-
-## 🏗️ Project Architecture
-
+#### Windows
+```powershell
+scripts\install.bat
 ```
-AIToolBox/
+*(Or install Python dependencies directly with `pip install -r requirements.txt`.)*
+
+#### macOS & Linux
+```bash
+chmod +x scripts/*.sh
+./scripts/install.sh
+```
+
+### Launching Isotope
+
+#### Streamlit Studio (Recommended — `http://127.0.0.1:8501`)
+* **Windows**: Run `start_streamlit.bat`, `.\scripts\start_streamlit.ps1`, or:
+  ```powershell
+  python streamlit_app.py
+  ```
+* **macOS / Linux**:
+  ```bash
+  ./scripts/start_streamlit.sh
+  ```
+
+#### FastAPI Backend Server (`http://127.0.0.1:8000`)
+* **Windows**: `start.bat` or `.\scripts\start.ps1`
+* **macOS / Linux**: `./scripts/start.sh`
+
+#### Stopping Services
+* **Windows**: `stop.bat` or `scripts\stop.bat`
+* **macOS / Linux**: `./scripts/stop.sh`
+
+---
+
+## Project Structure
+
+```text
+LOCAL-AI-WORKBENCH/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI server entry point & lifespan
-│   │   ├── core/
-│   │   │   ├── config.py        # Centralized settings & path limits
-│   │   │   ├── security.py      # Workspace sandboxing & traversal protection
-│   │   │   ├── command_runner.py# Permission-controlled command executor
-│   │   │   └── logging.py       # Redacting structured logger
-│   │   ├── database/
-│   │   │   ├── connection.py    # Thread-safe SQLite manager in WAL mode
-│   │   │   └── migrations.py    # Automated schema initialization & migrations
-│   │   ├── schemas/             # Pydantic models for request/response validation
-│   │   ├── services/
-│   │   │   ├── ollama_service.py # Live Ollama streaming client & capability discovery
-│   │   │   ├── comfyui_service.py# Local ComfyUI adapter & graph builder
-│   │   │   ├── tool_registry.py # Tool registration & permission loop
-│   │   │   ├── coding_agent_service.py # Diff engine & code patcher
-│   │   │   ├── workflow_service.py     # Structured workflow pipeline runner
-│   │   │   └── backup_service.py       # Hot SQLite backup & validator
-│   │   └── api/                 # Documented REST API endpoints
-│   ├── tests/                   # Automated pytest suite (29 tests)
-│   ├── requirements.txt         # Backend Python dependencies
-│   └── run.py                   # Standalone Uvicorn runner
-├── frontend/
-│   ├── src/
-│   │   ├── components/          # Sidebar, Header, DiffViewer
-│   │   ├── pages/               # Chat, Tools, Vision, Image Lab, Coding, Automation, Diagnostics, Settings
-│   │   ├── services/api.ts      # Typed frontend API client
-│   │   ├── types/index.ts       # Shared TypeScript interfaces
-│   │   ├── App.tsx              # Application shell & state manager
-│   │   ├── main.tsx             # React DOM mount point
-│   │   └── index.css            # Workstation styling & theme variables
-│   ├── package.json
-│   ├── vite.config.ts
-│   └── tsconfig.json
-├── data/
-│   ├── workbench.db             # Local SQLite application database
-│   └── backups/                 # Validated database backup snapshots
-├── workspace/                   # Authorized directory for coding agent & file tools
-├── generated_images/            # Saved local image generation output
-├── scripts/
-│   ├── install.sh / install.bat / install.ps1
-│   ├── start_streamlit.sh / start_streamlit.bat / start_streamlit.ps1
-│   ├── start.sh / start.bat / start.ps1
-│   └── stop.sh / stop.bat / stop.ps1
+│   │   ├── main.py                       # FastAPI server & lifespan initialization
+│   │   ├── api/                          # REST API routers (chat, psref, kb, coding, accounts, reports, voice, etc.)
+│   │   ├── core/                         # Config, workspace security, command runner, telemetry & load balancer
+│   │   ├── database/                     # WAL-mode SQLite connection & schema migrations (incl. FTS5)
+│   │   ├── schemas/                      # Pydantic validation schemas
+│   │   └── services/                     # Ollama client, context router, PSREF, Lenovo KB, SOPs, coding, reports
+│   ├── tests/                            # Pytest test suite
+│   ├── requirements.txt                  # Python dependencies
+│   └── run.py                            # Standalone Uvicorn launcher
+├── frontend/                             # Optional React + TypeScript SPA
+├── scripts/                              # Windows (.bat/.ps1) & Unix (.sh) install/start/stop helpers
 ├── docs/
 │   ├── OLLAMA_GUIDE.md
-│   ├── COMFYUI_GUIDE.md
 │   ├── SECURITY_GUIDE.md
 │   └── BACKUP_GUIDE.md
-├── .env.example
-├── .gitignore
-└── README.md
+├── Tips & Resources/                     # Lenovo Known Tips workbooks, CSV/Markdown updates & video links
+├── SOPs & Policies/                      # Policy PDFs and images indexed automatically with OCR
+├── data/                                 # Local SQLite database (workbench.db) & hot backups
+├── workspace/                            # Per-user sandboxed coding/file workspaces
+├── Account Management.xlsx               # Multi-user directory source for RBAC & workspace provisioning
+├── streamlit_app.py                      # Main Streamlit application & launcher
+├── start_streamlit.bat / start.bat / stop.bat
+├── requirements.txt
+└── .env.example
 ```
 
 ---
 
-## 🧪 Running Automated Tests
+## Running Tests
 
-Run backend unit, security, and live integration tests:
+Run all offline backend, security, service, and headless Streamlit UI tests:
+```bash
+python -m pytest backend/tests --ignore=backend/tests/test_live_ollama.py -v
+```
+
+Run the full test suite (requires a running local Ollama instance with installed models):
 ```bash
 python -m pytest backend/tests -v
 ```
-All **55 automated tests** verify:
-* Real-time resource discovery, load balancing, thread budgeting, and memory ceiling bounding.
-* Cross-platform OS discovery (Windows, macOS Apple Silicon/Intel, Linux).
-* Hardware accelerator detection across all vendors (NVIDIA, AMD ROCm, Intel Arc XPU, Qualcomm Snapdragon, Apple Silicon Metal, Multi-core CPU).
-* Path traversal prevention, symlink resolution, and size limits.
-* Destructive command blocking and privilege escalation rejection (both Windows and POSIX `sudo`/`su`/`doas`/`rm -rf`).
-* Multi-file document upload processing and token budgeting (up to 5 files simultaneously).
-* Live Ollama connectivity and model discovery.
-* End-to-end chat completion and tool execution loop.
-* Unified diff generation and change application.
-* Structured workflow creation, dry-run validation, and step execution.
-* SQLite schema migrations, CRUD, and online backup validation.
 
-Verify frontend build:
-```powershell
-cd frontend
-npm.cmd run build
+Build check for the optional React frontend:
+```bash
+cd frontend && npm run build
 ```
 
 ---
 
-## 🔒 Security Architecture Highlights
+## Security & Privacy Highlights
 
-1. **Loopback Only (`127.0.0.1`)**: No open external ports or public internet exposure.
-2. **Workspace Sandboxing**: File operations are strictly prohibited from escaping `AIToolBox/workspace`. Relative escapes (`../`) and null bytes are rejected.
-3. **Controlled Command Runner**: All commands run in the workspace without elevated/admin privileges. Destructive system operations are blocked by policy.
-4. **Zero Cloud Dependencies by Default**: Prompts, local files, and memories are never sent to external third parties.
+1. **Loopback Binding (`127.0.0.1`)**: Services bind to loopback by default with CORS restricted to local origins.
+2. **Per-User Workspace Sandboxing**: File tools resolve canonical paths and reject parent traversal (`../`), null bytes, and oversized payloads outside `workspace/<username>/`.
+3. **Controlled Command Execution**: Terminal commands run non-elevated inside the workspace, block destructive system commands, enforce execution timeouts, and log to SQLite (`command_audit_log`).
+4. **Offline-First Defaults**: Local prompts, memories, and files stay local (`ENABLE_WEB_SEARCH=false` by default in `.env.example`), with hot SQLite backups under `data/backups/`.
 
 ---
 
-## 📖 Additional Documentation
+## Additional Documentation
 * [Ollama Integration Guide](docs/OLLAMA_GUIDE.md)
-* [ComfyUI Image Generation Guide](docs/COMFYUI_GUIDE.md)
 * [Security & Permissions Guide](docs/SECURITY_GUIDE.md)
 * [Database Backup & Recovery Guide](docs/BACKUP_GUIDE.md)
