@@ -1,8 +1,8 @@
-# Isotope - AI Companion - PowerShell Installation Script
+﻿# LenAI – Your Intelligence. Your Way - PowerShell Installation Script
 $ErrorActionPreference = "Stop"
 
 Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host "     ISOTOPE - AI COMPANION INSTALLATION SCRIPT" -ForegroundColor Cyan
+Write-Host "       LENAI – YOUR INTELLIGENCE. YOUR WAY INSTALLER" -ForegroundColor Cyan
 Write-Host "========================================================`n" -ForegroundColor Cyan
 
 # 1. Check Python

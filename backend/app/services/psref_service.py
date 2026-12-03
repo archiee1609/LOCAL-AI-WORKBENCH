@@ -23,6 +23,7 @@ import websockets
 
 from app.core.logging import logger
 from app.database.connection import db
+from app.services.context_router import extract_user_instruction_scope
 
 PSREF_BASE_URL = "https://psref.lenovo.com/"
 PSREF_CACHE_TTL_DAYS = 7
@@ -131,7 +132,7 @@ def detect_psref_intent(prompt: str) -> Optional[Dict[str, Any]]:
     if not cleaned:
         return None
     low = cleaned.lower()
-    if low.startswith(("/code ", "/pull ", "/install ", "/image ", "/report ", "!code ", "!pull ")):
+    if low.startswith(("/code ", "/pull ", "/install ", "/image ", "/report ", "/prv ", "!code ", "!pull ", "!prv ")) or low in ("/prv", "!prv"):
         return None
 
     m_cmd = _EXPLICIT_CMD_RE.match(cleaned)
@@ -148,14 +149,20 @@ def detect_psref_intent(prompt: str) -> Optional[Dict[str, Any]]:
     if _is_valid_mt_token(standalone):
         return {"query": standalone.upper(), "code": standalone.upper(), "lookup_type": "mt", "explicit": True, "wants_specs": True}
 
+    scope = extract_user_instruction_scope(prompt)
+    eval_text = re.sub(r"\s+", " ", (scope["instruction_text"] or "").strip()) if scope["has_pasted_body"] else cleaned
+    eval_low = eval_text.lower()
+
     norm = normalize_psref_query(cleaned)
-    has_spec_kw = any(kw in low for kw in _SPEC_INTENT_KEYWORDS)
+    has_spec_kw = any(kw in eval_low for kw in _SPEC_INTENT_KEYWORDS)
 
     # Whenever the user enters a 10-char MTM anywhere in a message, look up PSREF automatically
     if norm["lookup_type"] == "mtm":
         return {**norm, "explicit": False, "wants_specs": has_spec_kw}
 
-    if norm["lookup_type"] != "mt":
+    # For 4-char MT tokens, inspect only the scoped instruction on pasted email/document reviews
+    mt_norm = normalize_psref_query(eval_text) if scope["has_pasted_body"] else norm
+    if mt_norm["lookup_type"] != "mt":
         return None
 
     if not has_spec_kw:
@@ -163,11 +170,11 @@ def detect_psref_intent(prompt: str) -> Optional[Dict[str, Any]]:
 
     # For 4-char MT inside tips/email prompts without spec keywords above, already returned None;
     # keep explicit spec override clean if both appear.
-    has_tips_or_mail = any(kw in low for kw in _TIPS_ONLY_EXCLUSION_KEYWORDS)
-    if has_tips_or_mail and not any(k in low for k in ("psref", "spec", "specs", "specification", "specifications", "datasheet", "hardware config")):
+    has_tips_or_mail = any(kw in eval_low for kw in _TIPS_ONLY_EXCLUSION_KEYWORDS)
+    if has_tips_or_mail and not any(k in eval_low for k in ("psref", "spec", "specs", "specification", "specifications", "datasheet", "hardware config")):
         return None
 
-    return {**norm, "explicit": False, "wants_specs": True}
+    return {**mt_norm, "explicit": False, "wants_specs": True}
 
 
 def parse_psref_detail_text(

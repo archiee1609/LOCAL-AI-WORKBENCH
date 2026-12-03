@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 from app.core.logging import logger
 from app.database.connection import db
 
-ACTION_EVENT_TYPES = {"chat", "report", "code", "search", "vision", "pull", "tips"}
+ACTION_EVENT_TYPES = {"chat", "report", "code", "search", "vision", "pull", "tips", "prv", "psref", "sop"}
 AUTH_EVENT_TYPES = {"login", "logout"}
 ADMIN_EVENT_TYPES = {"admin_user_add", "admin_user_remove", "admin_password_update"}
 
@@ -27,6 +27,9 @@ FEATURE_LABELS = {
     "vision": "👁️ Vision",
     "pull": "📥 Model Pull",
     "tips": "📚 Lenovo Tips & KB",
+    "prv": "🎬 Part Removal Videos",
+    "psref": "🔍 Lenovo PSREF",
+    "sop": "📜 SOPs & Policies",
     "login": "🔐 Sign In",
     "logout": "🚪 Sign Out",
     "admin_user_add": "➕ Admin Added User",

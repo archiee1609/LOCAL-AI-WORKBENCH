@@ -9,9 +9,10 @@ def test_streamlit_unauthenticated_shows_login_portal():
     at = AppTest.from_file(str(app_path.resolve()), default_timeout=30)
     at.run()
     assert len(at.exception) == 0, f"AppTest raised unexpected exceptions: {[e.value for e in at.exception]}"
-    # Verify login portal elements are present
-    login_titles = [m.value for m in at.markdown if "Account Sign In" in m.value or "ISOTOPE" in m.value]
+    # Verify login portal elements and new LenAI logo are present
+    login_titles = [m.value for m in at.markdown if "Account Sign In" in m.value or "LenAI – Your Intelligence. Your Way" in m.value]
     assert len(login_titles) > 0
+    assert any("/app/static/lenai_logo_sm.png" in m.value for m in at.markdown)
     # Username and Password fields are rendered
     assert len(at.text_input) >= 2
     # Governance rules & registered accounts list must NOT be exposed on login portal
@@ -39,11 +40,14 @@ def test_streamlit_app_renders_when_authenticated():
     assert "messages" in at.session_state
     assert "active_conv_id" in at.session_state
 
-    # Verify top brand banner renders cleanly without raw unparsed code blocks
+    # Verify top brand banner and sidebar render the new LenAI logo cleanly without raw unparsed code blocks
     banner_markdowns = [m.value for m in at.markdown if '<div class="brand-container">' in m.value]
     assert len(banner_markdowns) > 0
-    assert "ISOTOPE - AI COMPANION" in banner_markdowns[0]
+    assert "LenAI – Your Intelligence. Your Way" in banner_markdowns[0]
+    assert "/app/static/lenai_logo_sm.png" in banner_markdowns[0]
     assert "100% Private" in banner_markdowns[0]
+    assert any("/app/static/lenai_logo_sm.png" in m.value for m in at.sidebar.markdown)
+    assert not any("ai_core_orb_sm.jpg" in m.value for m in at.markdown)
     # Ensure no raw unclosed or pre-formatted code block escapes
     assert "```" not in banner_markdowns[0]
 
@@ -182,6 +186,11 @@ def test_render_winxp_progress_bar_downloading_and_complete():
 
 def test_streamlit_quick_command_chips_render_cleanly():
     """Headless test verifying the clean chat layout removes clutter cards/drawers/chips while keeping docked model selector."""
+    from app.database.connection import db
+    existing_before = {
+        r["id"]
+        for r in db._fetchall_sync("SELECT id FROM conversations WHERE user_id = ?", ("achakrabort4",))
+    }
     app_path = Path(__file__).parent.parent.parent / "streamlit_app.py"
     at = AppTest.from_file(str(app_path.resolve()), default_timeout=30)
     at.session_state["authenticated_user"] = {
@@ -190,27 +199,42 @@ def test_streamlit_quick_command_chips_render_cleanly():
         "role": "User",
         "workspace_path": str(Path(__file__).parent.parent.parent / "workspace" / "achakrabort4")
     }
-    at.run()
-    assert len(at.exception) == 0
+    try:
+        at.run()
+        assert len(at.exception) == 0
 
-    # Verify clutter starter cards, attachment/report drawers, context badge, and quick chip bar are removed
-    btn_labels = [b.label for b in at.button]
-    btn_keys = [b.key for b in at.button]
-    for removed_label in ("Architecture Review", "Executive Report", "Live Web Search", "Autonomous Coding Agent", "/tips", "/code", "/report", "/search", "/pull"):
-        assert not any(removed_label in lbl for lbl in btn_labels)
-    for removed_key in ("chip_tips", "chip_code", "chip_report", "chip_search", "chip_pull", "quick_report_generate_btn"):
-        assert removed_key not in btn_keys
-    assert not any("Context:" in m.value for m in at.markdown)
-    assert not any(ti.key == "quick_report_title_input" for ti in at.text_input)
+        # Ensure we are on an empty New Chat to check the empty-state hero regardless of persisted history
+        if at.session_state.get("messages"):
+            new_btn = next(b for b in at.button if b.key == "header_new_chat_btn")
+            new_btn.click().run()
+            assert len(at.exception) == 0
 
-    # Verify clean ISOTOPE READY hero and native chat input remain intact
-    assert any("ISOTOPE" in m.value and "READY" in m.value for m in at.markdown)
-    assert len(at.chat_input) == 1
+        # Verify clutter starter cards, attachment/report drawers, context badge, and quick chip bar are removed
+        btn_labels = [b.label for b in at.button]
+        btn_keys = [b.key for b in at.button]
+        for removed_label in ("Architecture Review", "Executive Report", "Live Web Search", "Autonomous Coding Agent", "/tips", "/code", "/report", "/search", "/pull"):
+            assert not any(removed_label in lbl for lbl in btn_labels)
+        for removed_key in ("chip_tips", "chip_code", "chip_report", "chip_search", "chip_pull", "quick_report_generate_btn"):
+            assert removed_key not in btn_keys
+        assert not any("Context:" in m.value for m in at.markdown)
+        assert not any(ti.key == "quick_report_title_input" for ti in at.text_input)
 
-    # Verify model selector remains docked for the chatbox
-    model_selects = [s for s in at.selectbox if s.key == "chat_model_selector"]
-    assert len(model_selects) == 1
-    assert model_selects[0].value in model_selects[0].options
+        # Verify clean LenAI READY hero, logo, and native chat input remain intact
+        assert any("LenAI" in m.value and "READY" in m.value and "/app/static/lenai_logo_sm.png" in m.value for m in at.markdown)
+        assert len(at.chat_input) == 1
+
+        # Verify model selector remains docked for the chatbox
+        model_selects = [s for s in at.selectbox if s.key == "chat_model_selector"]
+        assert len(model_selects) == 1
+        assert model_selects[0].value in model_selects[0].options
+    finally:
+        after_ids = {
+            r["id"]
+            for r in db._fetchall_sync("SELECT id FROM conversations WHERE user_id = ?", ("achakrabort4",))
+        }
+        for cid in after_ids - existing_before:
+            db._execute_sync("DELETE FROM messages WHERE conversation_id = ?", (cid,))
+            db._execute_sync("DELETE FROM conversations WHERE id = ?", (cid,))
 
 
 def test_streamlit_chatbox_model_selector_switch():
@@ -328,3 +352,77 @@ def test_chat_history_strict_isolation_between_users():
     assert len(at_b_hack.exception) == 0
     # The active conversation must NOT be User A's conversation
     assert at_b_hack.session_state.get("active_conv_id") != conv_a_id, "User B must NOT be able to open User A's conversation via ?conv= query parameter!"
+
+
+def test_streamlit_dual_theme_mode_and_dynamic_background():
+    """Verify Dark/Light/Auto theme resolution, dynamic CSS backgrounds, and in-app switcher."""
+    root_dir = str(Path(__file__).parent.parent.parent)
+    if root_dir not in sys.path:
+        sys.path.insert(0, root_dir)
+
+    from app.core.ui_components import resolve_theme_mode, get_theme_palette, build_streamlit_theme_css
+    from app.database.connection import db
+
+    # 1. Pure theme resolver & dynamic background tokens
+    assert resolve_theme_mode("auto", "light") == "light"
+    assert resolve_theme_mode("auto", "dark") == "dark"
+    assert resolve_theme_mode("auto", None) == "dark"
+    assert resolve_theme_mode("light", "dark") == "light"
+    assert resolve_theme_mode("dark", "light") == "dark"
+
+    light_palette = get_theme_palette("light")
+    dark_palette = get_theme_palette("dark")
+    assert light_palette["background_asset"] == "/app/static/light_neural_bg.jpg"
+    assert dark_palette["background_asset"] == "/app/static/cyber_neural_bg.jpg"
+    assert light_palette["app_bg_color"] == "#f8fafc"
+    assert dark_palette["app_bg_color"] == "#060911"
+
+    light_css = build_streamlit_theme_css("light")
+    dark_css = build_streamlit_theme_css("dark")
+    assert "/app/static/light_neural_bg.jpg" in light_css
+    assert "/app/static/cyber_neural_bg.jpg" in dark_css
+    assert Path(root_dir, "static", "light_neural_bg.jpg").exists()
+    assert Path(root_dir, "static", "cyber_neural_bg.jpg").exists()
+
+    # 2. Headless AppTest verifying sidebar theme switcher dynamically swaps background CSS
+    prev_global = db._fetchone_sync("SELECT value FROM user_preferences WHERE key = ?", ("ui_theme",))
+    prev_user = db._fetchone_sync("SELECT value FROM user_preferences WHERE key = ?", ("ui_theme:achakrabort4",))
+    try:
+        app_path = Path(__file__).parent.parent.parent / "streamlit_app.py"
+        at = AppTest.from_file(str(app_path.resolve()), default_timeout=30)
+        at.session_state["authenticated_user"] = {
+            "name": "Archiman Chakraborty",
+            "username": "achakrabort4",
+            "role": "User",
+            "workspace_path": str(Path(__file__).parent.parent.parent / "workspace" / "achakrabort4"),
+        }
+        at.session_state["ui_theme_pref"] = "dark"
+        at.session_state["_ui_theme_owner"] = "achakrabort4"
+        at.run()
+        assert len(at.exception) == 0
+        assert any("/app/static/cyber_neural_bg.jpg" in m.value for m in at.markdown)
+
+        # Switch to Light Mode via real sidebar segmented_control interaction (verifying on_change callback)
+        theme_ctrl = next(sc for sc in at.sidebar.segmented_control if sc.key == "sidebar_theme_selector")
+        theme_ctrl.set_value("light").run()
+        assert len(at.exception) == 0
+        assert at.session_state["ui_theme_pref"] == "light"
+        assert any("/app/static/light_neural_bg.jpg" in m.value for m in at.markdown)
+        assert not any("--app-bg-image" in m.value and "cyber_neural_bg.jpg" in m.value for m in at.markdown)
+
+        # Switch back to Dark Mode cleanly via widget interaction
+        theme_ctrl_dark = next(sc for sc in at.sidebar.segmented_control if sc.key == "sidebar_theme_selector")
+        theme_ctrl_dark.set_value("dark").run()
+        assert len(at.exception) == 0
+        assert at.session_state["ui_theme_pref"] == "dark"
+        assert any("/app/static/cyber_neural_bg.jpg" in m.value for m in at.markdown)
+    finally:
+        for k, prev in (("ui_theme", prev_global), ("ui_theme:achakrabort4", prev_user)):
+            if prev is None:
+                db._execute_sync("DELETE FROM user_preferences WHERE key = ?", (k,))
+            else:
+                db._execute_sync(
+                    "INSERT INTO user_preferences (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
+                    (k, prev["value"]),
+                )

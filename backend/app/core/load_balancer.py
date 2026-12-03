@@ -36,7 +36,7 @@ class MultiUserLoadBalancer:
     def _determine_capacity(self) -> int:
         """Determines max concurrent AI tasks based on hardware profile."""
         profile = get_current_load_profile()
-        profile_tier = profile.get("profile", "BALANCED").upper()
+        profile_tier = str(profile.get("tier") or profile.get("profile") or "BALANCED").upper()
         if profile_tier == "ULTRA":
             return 4
         elif profile_tier == "BALANCED":
@@ -134,7 +134,7 @@ class MultiUserLoadBalancer:
             "active_requests": self._active_requests,
             "queued_requests": self._queued_requests,
             "max_concurrency": self._determine_capacity(),
-            "hardware_profile": profile.get("profile", "BALANCED"),
+            "hardware_profile": profile.get("tier") or profile.get("profile", "BALANCED"),
             "active_sessions": len(self.get_active_sessions()),
             "total_completed_requests": self._total_completed,
             "user_request_counts": dict(self._user_request_counts),

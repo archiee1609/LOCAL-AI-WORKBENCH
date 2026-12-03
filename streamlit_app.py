@@ -1,6 +1,6 @@
 """
-Isotope - AI Companion - Streamlit Application
-A unified, private, offline AI companion running natively on your local hardware.
+LenAI – Your Intelligence. Your Way - Streamlit Application
+A unified, private, offline AI workbench running natively on your local hardware.
 Includes Chat, AI Tool Memory Hub, Coding Agent, Vision, and Tools.
 """
 
@@ -40,7 +40,7 @@ if not is_in_streamlit_runtime and __name__ == "__main__":
     from app.services.ollama_service import ollama_service
 
     print("========================================================")
-    print("       ISOTOPE - AI COMPANION LAUNCHER                  ")
+    print("          LENAI – YOUR INTELLIGENCE. YOUR WAY           ")
     print("========================================================")
     print("[*] Checking local Ollama engine...")
     try:
@@ -49,7 +49,7 @@ if not is_in_streamlit_runtime and __name__ == "__main__":
     except Exception as e:
         print(f"[!] Ollama status notice: {e}")
 
-    print("[*] Launching Isotope - AI Companion via Streamlit at http://127.0.0.1:8501...")
+    print("[*] Launching LenAI – Your Intelligence. Your Way via Streamlit at http://127.0.0.1:8501...")
     script_path = str(Path(__file__).resolve())
     cmd = [sys.executable, "-m", "streamlit", "run", script_path, "--server.port", "8501"] + sys.argv[1:]
     env = os.environ.copy()
@@ -58,7 +58,7 @@ if not is_in_streamlit_runtime and __name__ == "__main__":
         proc = subprocess.run(cmd, env=env)
         sys.exit(proc.returncode)
     except KeyboardInterrupt:
-        print("\n[*] Isotope stopped.")
+        print("\n[*] LenAI stopped.")
         sys.exit(0)
 
 from app.core.config import settings
@@ -75,7 +75,7 @@ from app.services.model_download_service import model_download_manager, parse_mo
 from app.services.model_recommendation_service import model_recommendation_service
 from app.services.account_service import account_service
 from app.services.audit_service import audit_service, estimate_tokens
-from app.services.lenovo_kb_service import lenovo_kb_service
+from app.services.lenovo_kb_service import lenovo_kb_service, parse_prv_command
 from app.services.psref_service import (
     psref_service,
     detect_psref_intent,
@@ -84,6 +84,11 @@ from app.services.psref_service import (
 )
 from app.services.sop_policy_service import sop_policy_service
 from app.services.context_router import select_relevant_chat_history, build_context_scope_note
+from app.services.smart_model_router import (
+    AUTO_MODEL_OPTION,
+    is_auto_model_selection,
+    smart_model_router,
+)
 from app.core.load_balancer import load_balancer
 
 @st.cache_data(ttl=30)
@@ -131,8 +136,8 @@ def run_async(coro):
 
 # Page Configuration
 st.set_page_config(
-    page_title="Isotope - AI Companion",
-    page_icon="⚡",
+    page_title="LenAI – Your Intelligence. Your Way",
+    page_icon=str(ROOT_DIR / "static" / "lenai_logo_sm.png") if (ROOT_DIR / "static" / "lenai_logo_sm.png").exists() else "⚡",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -441,602 +446,13 @@ def inject_chatbox_model_dock():
     import streamlit.components.v1 as components
     components.html(dock_code, height=0, width=0)
 
-# Custom Styling (Ultra-Modern, GPU-Optimized Enterprise Theme)
-st.markdown("""
-<style>
-    :root {
-        --primary-gradient: linear-gradient(135deg, #00f2fe 0%, #4facfe 40%, #7928ca 100%);
-        --cyber-cyan: #00f2fe;
-        --cyber-neon-blue: #38bdf8;
-        --cyber-purple: #c084fc;
-        --cyber-magenta: #f43f5e;
-        --cyber-emerald: #10b981;
-        --primary-glow: rgba(0, 242, 254, 0.35);
-        --surface-glass: rgba(13, 20, 36, 0.88);
-        --surface-card: rgba(15, 23, 42, 0.86);
-        --border-glass: rgba(56, 189, 248, 0.25);
-        --border-focus: #00f2fe;
-        --text-headline: #f8fafc;
-        --text-body: #e2e8f0;
-        --text-muted: #94a3b8;
-    }
-
-    * {
-        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
-    }
-
-    code, pre, [class*="stCode"], kbd {
-        font-family: 'JetBrains Mono', monospace !important;
-    }
-
-    /* Lock Root Viewport & Prevent Edge/Chrome Overscroll Bounce from Detaching Fixed Docks */
-    html, body, #root {
-        overflow: hidden !important;
-        height: 100% !important;
-        max-height: 100% !important;
-        overscroll-behavior: none !important;
-    }
-
-    /* Overall App Background & Cyber Wallpaper (no background-attachment: fixed repaint penalty) */
-    .stApp, [data-testid="stApp"] {
-        position: fixed !important;
-        inset: 0 !important;
-        overflow: hidden !important;
-        overscroll-behavior: none !important;
-        background-color: #060911 !important;
-        background-image:
-            linear-gradient(180deg, rgba(6, 9, 17, 0.62) 0%, rgba(6, 9, 17, 0.88) 100%),
-            url('/app/static/cyber_neural_bg.jpg') !important;
-        background-size: cover !important;
-        background-position: center center !important;
-        background-attachment: scroll !important;
-        color: #e2e8f0 !important;
-    }
-
-    [data-testid="stMain"], [data-testid="stAppScrollToBottomContainer"], [data-testid="stSidebarContent"] {
-        overscroll-behavior: contain !important;
-    }
-
-    .main .block-container {
-        padding-top: 1.25rem;
-        padding-bottom: 2.5rem;
-        max-width: 1280px;
-    }
-
-    /* Headings & Text Color Overrides for Deep Contrast */
-    h1, h2, h3, h4, h5, h6 {
-        color: #f8fafc !important;
-        font-weight: 700 !important;
-        letter-spacing: -0.015em;
-    }
-    .stMarkdown p {
-        color: #e2e8f0 !important;
-    }
-
-    /* Sidebar Styling - Cyber Command Deck */
-    [data-testid="stSidebar"] {
-        background: rgba(8, 12, 22, 0.94) !important;
-        backdrop-filter: blur(8px) !important;
-        -webkit-backdrop-filter: blur(8px) !important;
-        border-right: 1px solid rgba(56, 189, 248, 0.20) !important;
-        box-shadow: 4px 0 24px rgba(0, 0, 0, 0.60) !important;
-    }
-
-    [data-testid="stSidebar"] > div:first-child {
-        padding-top: 1.25rem;
-        padding-left: 1rem;
-        padding-right: 1rem;
-    }
-
-    [data-testid="stSidebar"] hr {
-        margin: 0.85rem 0;
-        border-color: rgba(56, 189, 248, 0.15) !important;
-    }
-
-    /* Navigation Radio Pills in Sidebar */
-    [data-testid="stSidebar"] div[data-testid="stRadio"] > div[role="radiogroup"] {
-        background: rgba(15, 23, 42, 0.65) !important;
-        padding: 0.35rem;
-        border-radius: 0.85rem;
-        gap: 0.3rem;
-        border: 1px solid rgba(56, 189, 248, 0.20) !important;
-    }
-
-    [data-testid="stSidebar"] div[data-testid="stRadio"] label {
-        border-radius: 0.65rem;
-        padding: 0.55rem 0.95rem !important;
-        font-weight: 600;
-        font-size: 0.88rem;
-        color: #94a3b8 !important;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-        cursor: pointer;
-        border: 1px solid transparent;
-        background: transparent;
-    }
-
-    [data-testid="stSidebar"] div[data-testid="stRadio"] label:hover {
-        color: #f8fafc !important;
-        background: rgba(255, 255, 255, 0.06) !important;
-        border-color: rgba(56, 189, 248, 0.25) !important;
-    }
-
-    [data-testid="stSidebar"] div[data-testid="stRadio"] label[data-checked="true"],
-    [data-testid="stSidebar"] div[data-testid="stRadio"] input:checked + div {
-        color: #38bdf8 !important;
-        font-weight: 700;
-        background: linear-gradient(135deg, rgba(6, 182, 212, 0.22) 0%, rgba(99, 102, 241, 0.28) 100%) !important;
-        border: 1px solid rgba(56, 189, 248, 0.45) !important;
-        box-shadow: 0 0 16px rgba(6, 182, 212, 0.30) !important;
-    }
-
-    /* Sleek Custom Scrollbars */
-    ::-webkit-scrollbar {
-        width: 6px;
-        height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-        background: rgba(8, 12, 22, 0.5);
-    }
-    ::-webkit-scrollbar-thumb {
-        background: rgba(56, 189, 248, 0.35);
-        border-radius: 9999px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-        background: #00f2fe;
-        box-shadow: 0 0 8px #00f2fe;
-    }
-
-    /* Top Brand Bar - Holographic Header */
-    .brand-container {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        padding: 0.95rem 1.45rem;
-        background: rgba(13, 20, 36, 0.88) !important;
-        border: 1px solid rgba(56, 189, 248, 0.28) !important;
-        border-radius: 1.15rem;
-        margin-bottom: 1.25rem;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 0 20px rgba(6, 182, 212, 0.12) !important;
-    }
-    .brand-title {
-        font-size: 1.15rem;
-        font-weight: 800;
-        color: #f8fafc;
-        letter-spacing: -0.015em;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.55rem;
-    }
-    .brand-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.35rem;
-        padding: 0.28rem 0.75rem;
-        font-size: 0.74rem;
-        font-weight: 700;
-        border-radius: 9999px;
-        line-height: 1.2;
-        letter-spacing: 0.02em;
-        white-space: nowrap;
-        flex-shrink: 0;
-    }
-    .pill-success {
-        background: rgba(16, 185, 129, 0.15) !important;
-        color: #34d399 !important;
-        border: 1px solid rgba(52, 211, 153, 0.35) !important;
-        box-shadow: 0 0 10px rgba(52, 211, 153, 0.15);
-    }
-    .pill-indigo {
-        background: rgba(99, 102, 241, 0.18) !important;
-        color: #a5b4fc !important;
-        border: 1px solid rgba(165, 180, 252, 0.35) !important;
-        box-shadow: 0 0 10px rgba(99, 102, 241, 0.18);
-    }
-    .pill-warning {
-        background: rgba(245, 158, 11, 0.15) !important;
-        color: #fbbf24 !important;
-        border: 1px solid rgba(251, 191, 36, 0.35) !important;
-    }
-    .pill-neutral {
-        background: rgba(255, 255, 255, 0.06) !important;
-        color: #cbd5e1 !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-    }
-
-    /* Cards & Containers - Futuristic Glassmorphism */
-    .stCard, .workbench-card {
-        background: rgba(13, 20, 36, 0.86) !important;
-        border: 1px solid rgba(56, 189, 248, 0.22) !important;
-        border-radius: 1rem;
-        padding: 1.35rem;
-        box-shadow: 0 8px 28px 0 rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-        margin-bottom: 1rem;
-        transition: border-color 0.15s ease, transform 0.15s ease;
-    }
-    .workbench-card:hover {
-        border-color: rgba(56, 189, 248, 0.50) !important;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.50), 0 0 18px rgba(6, 182, 212, 0.20) !important;
-        transform: translateY(-1.5px);
-    }
-
-    /* Primary & Secondary Action Buttons - Cyber Glow */
-    button[kind="primary"] {
-        background: linear-gradient(135deg, #06b6d4 0%, #4f46e5 50%, #9333ea 100%) !important;
-        border: none !important;
-        color: #ffffff !important;
-        font-weight: 700 !important;
-        border-radius: 0.75rem !important;
-        padding: 0.55rem 1.25rem !important;
-        box-shadow: 0 4px 16px rgba(6, 182, 212, 0.35) !important;
-        transition: transform 0.15s ease, box-shadow 0.15s ease !important;
-        letter-spacing: 0.01em;
-    }
-    button[kind="primary"]:hover {
-        box-shadow: 0 6px 22px rgba(6, 182, 212, 0.55) !important;
-        transform: translateY(-1.5px);
-    }
-    button[kind="primary"]:active {
-        transform: translateY(0);
-        box-shadow: 0 2px 10px rgba(6, 182, 212, 0.3) !important;
-    }
-
-    button[kind="secondary"] {
-        border-radius: 0.75rem !important;
-        border: 1px solid rgba(56, 189, 248, 0.30) !important;
-        background: rgba(15, 23, 42, 0.85) !important;
-        color: #e2e8f0 !important;
-        font-weight: 600 !important;
-        transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease !important;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
-    }
-    button[kind="secondary"]:hover {
-        border-color: #00f2fe !important;
-        background: rgba(24, 34, 53, 0.94) !important;
-        color: #38bdf8 !important;
-        transform: translateY(-1.5px);
-        box-shadow: 0 4px 14px rgba(0, 242, 254, 0.28) !important;
-    }
-
-    /* Starter Prompt Cards - Aesthetic Interactive Tiles */
-    .starter-btn {
-        text-align: left;
-        width: 100%;
-        border-radius: 1rem !important;
-        border: 1px solid rgba(56, 189, 248, 0.25) !important;
-        background: rgba(13, 20, 36, 0.86) !important;
-        padding: 1.1rem 1.3rem !important;
-        transition: border-color 0.15s ease, transform 0.15s ease !important;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35) !important;
-        color: #f1f5f9 !important;
-    }
-    .starter-btn:hover {
-        border-color: #00f2fe !important;
-        background: rgba(24, 34, 53, 0.92) !important;
-        box-shadow: 0 8px 24px rgba(0, 242, 254, 0.22) !important;
-        transform: translateY(-2px);
-    }
-
-    /* Chat Messages styling - Holographic Bubbles (GPU-friendly containment) */
-    [data-testid="stChatMessage"] {
-        border-radius: 1.15rem;
-        padding: 1.25rem 1.55rem;
-        margin-bottom: 1.1rem;
-        line-height: 1.65;
-        contain: layout style;
-        transition: border-color 0.15s ease;
-    }
-    [data-testid="stChatMessage"]:hover {
-        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.42);
-    }
-
-    /* Distinct styling for User vs Assistant bubbles */
-    [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
-        background: linear-gradient(135deg, rgba(24, 34, 53, 0.92) 0%, rgba(42, 38, 92, 0.88) 100%) !important;
-        border: 1px solid rgba(99, 102, 241, 0.35) !important;
-        border-left: 4.5px solid #818cf8 !important;
-        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32) !important;
-        color: #f1f5f9 !important;
-    }
-    [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) {
-        background: linear-gradient(135deg, rgba(13, 20, 36, 0.93) 0%, rgba(10, 24, 38, 0.90) 100%) !important;
-        border: 1px solid rgba(6, 182, 212, 0.30) !important;
-        border-left: 4.5px solid #06b6d4 !important;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36) !important;
-        color: #f8fafc !important;
-    }
-
-    /* Chat Input Bar - Quantum Cyber Console (No infinite 60fps box-shadow repaint) */
-    [data-testid="stChatInput"] {
-        border-radius: 1.5rem !important;
-        border: 1.5px solid rgba(56, 189, 248, 0.50) !important;
-        background: rgba(10, 16, 30, 0.94) !important;
-        backdrop-filter: blur(8px) !important;
-        -webkit-backdrop-filter: blur(8px) !important;
-        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.50), 0 0 20px rgba(56, 189, 248, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
-        transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
-    }
-    [data-testid="stChatInput"]:hover {
-        border-color: #38bdf8 !important;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), 0 0 26px rgba(56, 189, 248, 0.32) !important;
-    }
-    [data-testid="stChatInput"]:focus-within {
-        border-color: #00f2fe !important;
-        box-shadow: 0 8px 36px rgba(0, 0, 0, 0.60), 0 0 0 2px rgba(0, 242, 254, 0.25), 0 0 30px rgba(0, 242, 254, 0.35) !important;
-    }
-    [data-testid="stChatInput"] textarea {
-        color: #f8fafc !important;
-        padding-right: 215px !important;
-    }
-    [data-testid="stChatInput"] button[data-testid="stChatInputSubmitButton"] {
-        background: linear-gradient(135deg, #06b6d4 0%, #4f46e5 100%) !important;
-        color: #ffffff !important;
-        border-radius: 50% !important;
-        box-shadow: 0 0 14px rgba(6, 182, 212, 0.55) !important;
-        border: none !important;
-    }
-
-    /* Bottom Chat Model Selector Styling - Fixed Dock directly inside Chatbox Bar */
-    .st-key-chat_model_dock {
-        position: fixed !important;
-        right: auto !important;
-        bottom: auto !important;
-        z-index: 9999 !important;
-        width: 165px !important;
-        height: 32px !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        visibility: hidden;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.12s ease;
-    }
-
-    .st-key-chat_model_dock.dock-aligned {
-        visibility: visible !important;
-        opacity: 1 !important;
-        pointer-events: auto !important;
-    }
-
-    .st-key-chat_model_dock div[data-testid="stSelectbox"] {
-        margin: 0 !important;
-        padding: 0 !important;
-        width: 165px !important;
-        min-width: 120px !important;
-        max-width: 165px !important;
-        height: 32px !important;
-    }
-
-    .st-key-chat_model_dock div[data-testid="stSelectbox"] div[data-baseweb="select"] {
-        border-radius: 9999px !important;
-        border: 1.5px solid rgba(56, 189, 248, 0.45) !important;
-        background: rgba(15, 23, 42, 0.92) !important;
-        font-weight: 700 !important;
-        font-size: 0.78rem !important;
-        color: #38bdf8 !important;
-        height: 30px !important;
-        min-height: 30px !important;
-        transition: all 0.2s ease !important;
-        box-shadow: 0 0 12px rgba(6, 182, 212, 0.25) !important;
-        padding: 0 6px !important;
-    }
-
-    .st-key-chat_model_dock div[data-testid="stSelectbox"] div[data-baseweb="select"]:hover {
-        border-color: #00f2fe !important;
-        background: rgba(24, 34, 53, 0.98) !important;
-        box-shadow: 0 0 20px rgba(0, 242, 254, 0.45) !important;
-    }
-
-    .st-key-chat_model_dock div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-        padding-top: 0 !important;
-        padding-bottom: 0 !important;
-        min-height: 28px !important;
-        height: 28px !important;
-    }
-
-    /* Dropdown Menus & Selectboxes Styling (BaseWeb Dark Theme Support) */
-    div[data-baseweb="select"] {
-        background: rgba(15, 23, 42, 0.85) !important;
-        border: 1px solid rgba(56, 189, 248, 0.30) !important;
-        border-radius: 0.75rem !important;
-        color: #f8fafc !important;
-    }
-    div[data-baseweb="popover"], div[data-baseweb="menu"] {
-        background: rgba(10, 16, 30, 0.97) !important;
-        border: 1px solid rgba(56, 189, 248, 0.35) !important;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.70), 0 0 18px rgba(6, 182, 212, 0.20) !important;
-        border-radius: 0.85rem !important;
-    }
-    [data-testid="stPopoverBody"] [data-testid="stHorizontalBlock"] {
-        gap: 0.35rem !important;
-        align-items: center !important;
-    }
-    [data-testid="stPopoverBody"] [data-testid="stHorizontalBlock"] button {
-        padding: 0.35rem 0.4rem !important;
-        min-height: 2.25rem !important;
-    }
-    li[role="option"] {
-        color: #cbd5e1 !important;
-        font-weight: 500 !important;
-    }
-    li[role="option"]:hover, li[aria-selected="true"] {
-        background: rgba(6, 182, 212, 0.20) !important;
-        color: #38bdf8 !important;
-        font-weight: 700 !important;
-    }
-
-    /* Tabs Styling - Futuristic Glowing Underline */
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 1.25rem;
-        border-bottom: 1.5px solid rgba(56, 189, 248, 0.20) !important;
-        padding-bottom: 0.35rem;
-    }
-    .stTabs [data-baseweb="tab"] {
-        font-weight: 600;
-        font-size: 0.92rem;
-        color: #94a3b8 !important;
-        padding: 0.6rem 0.65rem;
-        border: none !important;
-        background: transparent !important;
-        transition: all 0.2s ease;
-        border-radius: 0.5rem;
-    }
-    .stTabs [data-baseweb="tab"]:hover {
-        color: #38bdf8 !important;
-        background: rgba(6, 182, 212, 0.10) !important;
-    }
-    .stTabs [aria-selected="true"] {
-        color: #00f2fe !important;
-        border-bottom: 2.5px solid #00f2fe !important;
-        background: transparent !important;
-        text-shadow: 0 0 10px rgba(0, 242, 254, 0.40);
-    }
-
-    /* Expanders & Accordions */
-    [data-testid="stExpander"] {
-        background: rgba(13, 20, 36, 0.84) !important;
-        border: 1px solid rgba(56, 189, 248, 0.22) !important;
-        border-radius: 0.95rem !important;
-        margin-bottom: 0.85rem !important;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30) !important;
-    }
-    [data-testid="stExpander"] summary {
-        color: #e2e8f0 !important;
-        font-weight: 600 !important;
-    }
-    [data-testid="stExpander"]:hover {
-        border-color: rgba(56, 189, 248, 0.45) !important;
-    }
-
-    /* Text Inputs & Textareas */
-    [data-testid="stTextInput"] input, [data-testid="stTextArea"] textarea {
-        background: rgba(15, 23, 42, 0.80) !important;
-        border: 1px solid rgba(56, 189, 248, 0.30) !important;
-        color: #f8fafc !important;
-        border-radius: 0.75rem !important;
-    }
-    [data-testid="stTextInput"] input:focus, [data-testid="stTextArea"] textarea:focus {
-        border-color: #00f2fe !important;
-        box-shadow: 0 0 12px rgba(0, 242, 254, 0.30) !important;
-    }
-
-    /* Quantum Orb Animation */
-    @keyframes quantumPulse {
-        0%, 100% {
-            box-shadow: 0 0 25px rgba(6, 182, 212, 0.50), 0 0 50px rgba(147, 51, 234, 0.30);
-            transform: scale(1);
-        }
-        50% {
-            box-shadow: 0 0 45px rgba(6, 182, 212, 0.75), 0 0 75px rgba(147, 51, 234, 0.50);
-            transform: scale(1.03);
-        }
-    }
-    @keyframes orbSpin {
-        from { transform: rotate(0deg); }
-        to { transform: rotate(360deg); }
-    }
-
-    /* Thinking & Analysing Animation */
-    .ai-thinking-box {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.65rem;
-        padding: 0.45rem 1.05rem;
-        border-radius: 9999px;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        color: #475569;
-        font-size: 0.85rem;
-        font-weight: 500;
-        margin: 0.25rem 0;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-        animation: subtlePulse 2.4s infinite ease-in-out;
-    }
-
-    .ai-thinking-dots {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.3rem;
-    }
-
-    .ai-thinking-dot {
-        width: 7px;
-        height: 7px;
-        background-color: #6366f1;
-        border-radius: 50%;
-        display: inline-block;
-        animation: aiBounce 1.4s infinite ease-in-out both;
-    }
-
-    .ai-thinking-dot:nth-child(1) {
-        animation-delay: -0.32s;
-    }
-
-    .ai-thinking-dot:nth-child(2) {
-        animation-delay: -0.16s;
-    }
-
-    @keyframes aiBounce {
-        0%, 80%, 100% {
-            transform: scale(0.35);
-            opacity: 0.3;
-        }
-        40% {
-            transform: scale(1.15);
-            opacity: 1;
-            background-color: #4f46e5;
-        }
-    }
-
-    /* Shimmer gradient for Analysing state */
-    .ai-analysing-shimmer {
-        display: inline-flex;
-        align-items: center;
-        background: linear-gradient(90deg, #4f46e5 0%, #06b6d4 50%, #4f46e5 100%);
-        background-size: 200% auto;
-        color: transparent;
-        -webkit-background-clip: text;
-        background-clip: text;
-        font-weight: 600;
-        animation: aiShimmer 2.2s linear infinite;
-    }
-
-    .ai-processing-text {
-        color: #4f46e5;
-        font-weight: 600;
-        letter-spacing: -0.01em;
-    }
-
-    @keyframes aiShimmer {
-        to {
-            background-position: 200% center;
-        }
-    }
-
-    @keyframes subtlePulse {
-        0%, 100% {
-            box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.22);
-            border-color: #c7d2fe;
-        }
-        50% {
-            box-shadow: 0 0 0 6px rgba(99, 102, 241, 0);
-            border-color: #e2e8f0;
-        }
-    }
-
-    /* Windows XP Classic Marquee Animation */
-    @keyframes winxp-marq {
-        0% { background-position: 0 0; }
-        100% { background-position: 100px 0; }
-    }
-</style>
-""", unsafe_allow_html=True)
-
-from app.core.ui_components import render_thinking_badge, render_winxp_progress_bar
+from app.core.ui_components import (
+    build_streamlit_theme_css,
+    get_theme_palette,
+    render_thinking_badge,
+    render_winxp_progress_bar,
+    resolve_theme_mode,
+)
 
 
 def is_report_content(content: str) -> bool:
@@ -1147,11 +563,11 @@ def render_report_export_toolbar(markdown_content: str, default_title: str = "Ex
         return
 
     st.markdown("""
-    <div style="margin-top: 0.85rem; margin-bottom: 0.35rem; display: flex; align-items: center; justify-content: space-between; border-top: 1px dashed #cbd5e1; padding-top: 0.65rem;">
-        <span style="font-size: 0.8rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.05em;">
+    <div style="margin-top: 0.85rem; margin-bottom: 0.35rem; display: flex; align-items: center; justify-content: space-between; border-top: 1px dashed var(--border-subtle); padding-top: 0.65rem;">
+        <span class="lenai-body" style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">
             📥 Download Report Files
         </span>
-        <span style="font-size: 0.72rem; color: #94a3b8;">
+        <span class="lenai-muted" style="font-size: 0.72rem;">
             PDF • Word (.docx) • Excel (.xlsx) • PowerPoint (.pptx) • Markdown • All (.zip)
         </span>
     </div>
@@ -1276,15 +692,15 @@ def render_executive_report_view(report_content: str, default_title: str = "Exec
     
     # Render Executive Dashboard Banner
     st.markdown("""
-    <div style="background: linear-gradient(135deg, rgba(15, 23, 42, 0.08) 0%, rgba(30, 41, 59, 0.04) 100%); border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 12px; padding: 0.85rem 1.1rem; margin-bottom: 0.85rem;">
+    <div class="lenai-subcard" style="border-radius: 12px; padding: 0.85rem 1.1rem; margin-bottom: 0.85rem;">
         <div style="display: flex; justify-content: space-between; align-items: center;">
             <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 1.15rem;">📊</span>
-                <span style="font-size: 0.85rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;">
+                <span class="lenai-title" style="font-size: 0.85rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;">
                     Executive Performance & KPI Dashboard
                 </span>
             </div>
-            <span style="font-size: 0.7rem; font-weight: 800; background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.35); padding: 2px 8px; border-radius: 9999px; letter-spacing: 0.04em;">
+            <span class="brand-pill pill-indigo" style="font-size: 0.7rem; padding: 2px 8px;">
                 CONFIDENTIAL // BOARD ACCESS
             </span>
         </div>
@@ -1298,19 +714,19 @@ def render_executive_report_view(report_content: str, default_title: str = "Exec
             with cols[idx]:
                 c_color = card.get("color", "#10b981")
                 st.markdown(f"""
-                <div style="background: rgba(148, 163, 184, 0.06); border: 1px solid rgba(148, 163, 184, 0.25); border-top: 3.5px solid {c_color}; border-radius: 10px; padding: 0.85rem 0.95rem; margin-bottom: 0.85rem; min-height: 105px;">
+                <div class="lenai-card" style="border-top: 3.5px solid {c_color}; border-radius: 10px; padding: 0.85rem 0.95rem; margin-bottom: 0.85rem; min-height: 105px;">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.35rem; gap: 4px;">
-                        <span style="font-size: 0.73rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.03em; line-height: 1.2;">
+                        <span class="lenai-muted" style="font-size: 0.73rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; line-height: 1.2;">
                             {card['title']}
                         </span>
                         <span style="font-size: 0.65rem; font-weight: 800; color: {c_color}; background: {c_color}20; border: 1px solid {c_color}45; padding: 2px 6px; border-radius: 9999px; white-space: nowrap;">
                             {card['badge']}
                         </span>
                     </div>
-                    <div style="font-size: 1.6rem; font-weight: 800; line-height: 1.15; margin-bottom: 0.2rem;">
+                    <div class="lenai-title" style="font-size: 1.6rem; font-weight: 800; line-height: 1.15; margin-bottom: 0.2rem;">
                         {card['value']}
                     </div>
-                    <div style="font-size: 0.72rem; color: #94a3b8; font-weight: 500;">
+                    <div class="lenai-muted" style="font-size: 0.72rem; font-weight: 500;">
                         {card['target']}
                     </div>
                 </div>
@@ -1347,20 +763,68 @@ def ensure_background_engines():
 ensure_background_engines()
 
 # High-Performance Cached Engine Status
-@st.cache_data(ttl=30)
+@st.cache_data(ttl=60, show_spinner=False)
 def get_cached_engine_status():
-    o_health = run_async(ollama_service.check_health(timeout=2.0))
+    m_list = run_async(ollama_service.list_models())
+    if m_list:
+        return True, {"reachable": True, "version": "online"}, m_list
+    o_health = run_async(ollama_service.check_health(timeout=1.2))
     o_online = bool(o_health.get("reachable", False))
-    m_list = run_async(ollama_service.list_models()) if o_online else []
-    return o_online, o_health, m_list
+    return o_online, o_health, []
 
-@st.cache_data(ttl=30)
+@st.cache_data(ttl=60, show_spinner=False)
 def get_cached_models():
     _, _, m_list = get_cached_engine_status()
     return m_list
 
 ollama_online, ollama_health, models_list = get_cached_engine_status()
 model_names = [m.name for m in models_list] if models_list else ["gemma4:12b"]
+selectable_models = [AUTO_MODEL_OPTION] + model_names
+
+
+def _resolve_turn_model(
+    prompt_text: str,
+    *,
+    has_images: bool = False,
+    has_documents: bool = False,
+    grounded_hints: Optional[Dict[str, bool]] = None,
+    status_slot=None,
+) -> Dict[str, Any]:
+    """Resolves the Ollama model for the active turn, running Smart Auto-Selection when enabled."""
+    if not is_auto_model_selection(selected_model):
+        return {
+            "model": selected_model,
+            "auto_selected": False,
+            "reason": "",
+            "analysis": None,
+            "used_llm": False,
+            "classifier_model": "manual",
+        }
+    if status_slot is not None:
+        status_slot.markdown(
+            render_thinking_badge("analysing", "Understanding query with local LLM & selecting best model..."),
+            unsafe_allow_html=True,
+        )
+    route = run_async(
+        smart_model_router.analyze_and_select(
+            prompt_text,
+            models=models_list or model_names,
+            has_images=has_images,
+            has_documents=has_documents,
+            grounded_hints=grounded_hints,
+        )
+    )
+    chosen = route.get("selected_model") or (model_names[0] if model_names else "gemma4:12b")
+    st.session_state["last_auto_model"] = chosen
+    st.session_state["last_auto_reason"] = route.get("reason", "")
+    return {
+        "model": chosen,
+        "auto_selected": True,
+        "reason": route.get("reason", ""),
+        "analysis": route.get("analysis"),
+        "used_llm": bool(route.get("used_llm")),
+        "classifier_model": route.get("classifier_model", "heuristic"),
+    }
 
 # User Preferences Persistence (batched & direct sync SQLite WAL to prevent thread/connection churn)
 DEFAULT_SYSTEM_INSTRUCTION = settings.default_system_instruction
@@ -1410,11 +874,11 @@ def _ensure_conversations_pin_column() -> None:
         pass
     _PIN_COL_ENSURED_PATHS.add(db_key)
 
-@st.cache_data(ttl=15, show_spinner=False)
 def get_conversations(limit: int = 50, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     """
     Fetches conversations strictly isolated to the specified user (Rule 2 & Rule 3).
     Pinned chats are returned first, followed by most recently updated.
+    Always reads fresh SQLite WAL state (<0.5ms) so FastAPI / multi-tab edits are never stale.
     """
     if not user_id:
         return []
@@ -1460,7 +924,6 @@ def create_new_conversation(title: str = "New Chat", model: str = "", user_id: O
             )
         except Exception:
             pass
-    get_conversations.clear()
     return conv_id
 
 def load_conversation_messages(conv_id: str, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -1514,7 +977,6 @@ def save_chat_message(conv_id: str, role: str, content: str, images: Optional[Li
             "UPDATE conversations SET updated_at = ? WHERE id = ?",
             (now, conv_id)
         )
-        get_conversations.clear()
     except Exception:
         pass
     return msg_id
@@ -1534,7 +996,6 @@ def delete_conversation(conv_id: str, user_id: Optional[str] = None) -> None:
         else:
             db._execute_sync("DELETE FROM messages WHERE conversation_id = ?", (conv_id,))
             db._execute_sync("DELETE FROM conversations WHERE id = ?", (conv_id,))
-        get_conversations.clear()
     except Exception:
         pass
 
@@ -1555,7 +1016,6 @@ def update_conversation_title(conv_id: str, new_title: str, user_id: Optional[st
                 "UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?",
                 (cleaned_title, now, conv_id)
             )
-        get_conversations.clear()
         return True
     except Exception:
         return False
@@ -1575,7 +1035,6 @@ def toggle_conversation_pin(conv_id: str, is_pinned: bool, user_id: Optional[str
                 "UPDATE conversations SET is_pinned = ? WHERE id = ?",
                 (pin_val, conv_id)
             )
-        get_conversations.clear()
         return True
     except Exception:
         return False
@@ -1593,7 +1052,21 @@ active_memories = [m for m in stored_memories if m["enabled"]]
 
 # Load persisted preferences and initialize session state before rendering
 saved_sys_inst = get_preference("system_instruction", DEFAULT_SYSTEM_INSTRUCTION)
+if saved_sys_inst and (
+    "<domain_3_visual_direction_and_image_generation>" in saved_sys_inst
+    or saved_sys_inst.lstrip().startswith(("You are Isotope,", "You are LNX (Lenovo Neural eXperience),", "You are NEXORA (Next-generation neural operations),"))
+):
+    # Auto-migrate legacy brand / bloated default prompt to streamlined LenAI prompt
+    saved_sys_inst = DEFAULT_SYSTEM_INSTRUCTION
+    set_preference("system_instruction", DEFAULT_SYSTEM_INSTRUCTION)
 saved_model = get_preference("selected_model", "")
+if get_preference("smart_auto_default_v1", "") != "1":
+    # Enable Smart Auto-Select by default once while preserving any subsequent user override
+    saved_model = AUTO_MODEL_OPTION
+    set_preference("selected_model", AUTO_MODEL_OPTION)
+    set_preference("smart_auto_default_v1", "1")
+elif is_auto_model_selection(saved_model):
+    saved_model = AUTO_MODEL_OPTION
 try:
     saved_temp = float(get_preference("temperature", "0.7"))
 except Exception:
@@ -1604,14 +1077,10 @@ except Exception:
     saved_ctx = 8192
 
 if "selected_model_val" not in st.session_state:
-    if saved_model and saved_model in model_names:
+    if saved_model and saved_model in selectable_models:
         st.session_state["selected_model_val"] = saved_model
     else:
-        preferred_fast = next(
-            (m for m in ["gemma4:12b", "gemma4:e4b", "llama3.2:latest", "qwen2.5:14b"] if m in model_names),
-            model_names[0] if model_names else "gemma4:12b"
-        )
-        st.session_state["selected_model_val"] = preferred_fast
+        st.session_state["selected_model_val"] = AUTO_MODEL_OPTION
 
 if "temperature_val" not in st.session_state:
     st.session_state["temperature_val"] = min(max(saved_temp, 0.0), 1.0)
@@ -1632,6 +1101,57 @@ temperature = float(st.session_state["temperature_val"])
 context_tokens = int(st.session_state["context_tokens_val"])
 system_instruction = st.session_state["sys_inst_val"]
 
+# Active UI Theme Resolution (Auto / Dark / Light) & Dynamic Background Injection
+_auth_user_ctx = st.session_state.get("authenticated_user") or {}
+_auth_uname = str(_auth_user_ctx.get("username", "") or "")
+_theme_pref_key = f"ui_theme:{_auth_uname}" if _auth_uname else "ui_theme"
+if "ui_theme_pref" not in st.session_state or (
+    _auth_uname and st.session_state.get("_ui_theme_owner") != _auth_uname
+):
+    _saved_theme_pref = get_preference(_theme_pref_key, "") or get_preference("ui_theme", "auto")
+    st.session_state["ui_theme_pref"] = _saved_theme_pref if _saved_theme_pref in ("auto", "dark", "light") else "auto"
+    st.session_state["_ui_theme_owner"] = _auth_uname
+
+try:
+    _runtime_theme_type = getattr(getattr(st.context, "theme", None), "type", None)
+except Exception:
+    _runtime_theme_type = None
+
+active_ui_theme = resolve_theme_mode(st.session_state.get("ui_theme_pref", "auto"), _runtime_theme_type)
+theme_palette = get_theme_palette(active_ui_theme)
+st.markdown(build_streamlit_theme_css(active_ui_theme), unsafe_allow_html=True)
+
+_THEME_MODE_LABELS = {"dark": "🌙 Dark", "light": "☀️ Light", "auto": "🖥️ Auto"}
+
+
+def _apply_theme_choice(widget_key: str) -> None:
+    chosen = st.session_state.get(widget_key)
+    if chosen not in ("dark", "light", "auto"):
+        return
+    st.session_state["ui_theme_pref"] = chosen
+    set_preference(_theme_pref_key, chosen)
+    if _theme_pref_key != "ui_theme":
+        set_preference("ui_theme", chosen)
+
+
+def _render_theme_switcher(widget_key: str) -> None:
+    current_pref = st.session_state.get("ui_theme_pref", "auto")
+    if st.session_state.get(widget_key) != current_pref:
+        st.session_state[widget_key] = current_pref
+    st.segmented_control(
+        "Theme Mode",
+        options=["dark", "light", "auto"],
+        selection_mode="single",
+        required=True,
+        format_func=lambda opt: _THEME_MODE_LABELS.get(opt, opt),
+        key=widget_key,
+        on_change=_apply_theme_choice,
+        args=(widget_key,),
+        label_visibility="collapsed",
+        width="stretch",
+    )
+
+
 def render_login_portal():
     """
     Renders the enterprise login portal backed by Account Management.xlsx.
@@ -1643,16 +1163,20 @@ def render_login_portal():
       4. Use a load balancer to smooth operation
       5. Use this excel sheet as the database for user management
     """
-    st.markdown("""
-    <div style="text-align: center; margin-top: 1.5rem; margin-bottom: 1.25rem;">
+    _, _, col_theme_top = st.columns([3.0, 1.5, 1.8])
+    with col_theme_top:
+        _render_theme_switcher("login_theme_selector")
+
+    st.markdown(f"""
+    <div style="text-align: center; margin-top: 0.75rem; margin-bottom: 1.25rem;">
         <div style="display: inline-block; margin-bottom: 0.85rem;">
-            <img src="/app/static/ai_core_orb_sm.jpg" style="width: 76px; height: 76px; border-radius: 50%; box-shadow: 0 0 28px rgba(0, 242, 254, 0.50), 0 0 50px rgba(147, 51, 234, 0.30); border: 2px solid rgba(56, 189, 248, 0.5); object-fit: cover;">
+            <img src="/app/static/lenai_logo_sm.png" alt="LenAI Logo" style="width: 82px; height: 82px; border-radius: 50%; box-shadow: {theme_palette['hero_shadow']}; border: 1.5px solid rgba(248, 113, 113, 0.48); object-fit: cover;">
         </div>
-        <h1 style="font-weight: 800; color: #f8fafc; margin: 0; font-size: 1.95rem; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.02em;">
-            ISOTOPE <span style="background: linear-gradient(135deg, #00f2fe 0%, #38bdf8 50%, #c084fc 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">- AI COMPANION</span>
+        <h1 class="lenai-title" style="font-weight: 800; margin: 0; font-size: 1.95rem; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.02em;">
+            LenAI <span class="lenai-brand-grad">– Your Intelligence. Your Way</span>
         </h1>
-        <p style="color: #94a3b8; font-size: 0.92rem; margin-top: 0.35rem; font-weight: 500;">
-            Neural Multi-User Studio • 100% Private & Air-Gapped Quantum Engine
+        <p class="lenai-muted" style="font-size: 0.92rem; margin-top: 0.35rem; font-weight: 500;">
+            Neural Multi-User Studio • 100% Private & Air-Gapped Local Engine
         </p>
     </div>
     """, unsafe_allow_html=True)
@@ -1660,13 +1184,13 @@ def render_login_portal():
     _, col_form, _ = st.columns([1, 1.4, 1])
     with col_form:
         st.markdown("""
-        <div style="background: rgba(13, 20, 36, 0.88); border: 1px solid rgba(56, 189, 248, 0.30); border-radius: 16px; padding: 1.35rem 1.6rem 0.6rem; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.1); margin-bottom: 1rem;">
+        <div class="lenai-card" style="border-radius: 16px; padding: 1.35rem 1.6rem 0.6rem; margin-bottom: 1rem;">
             <div style="display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.25rem;">
                 <span style="font-size: 1.25rem;">🔐</span>
-                <span style="font-weight: 800; font-size: 1.15rem; color: #f8fafc; font-family: 'JetBrains Mono', monospace;">Account Sign In</span>
+                <span class="lenai-title" style="font-weight: 800; font-size: 1.15rem; font-family: 'JetBrains Mono', monospace;">Account Sign In</span>
             </div>
-            <div style="font-size: 0.82rem; color: #94a3b8; margin-bottom: 0.5rem;">
-                Authenticate credentials configured in <code style="color: #38bdf8; background: rgba(56, 189, 248, 0.12); padding: 2px 6px; border-radius: 4px;">Account Management.xlsx</code>.
+            <div class="lenai-muted" style="font-size: 0.82rem; margin-bottom: 0.5rem;">
+                Authenticate credentials configured in <code class="lenai-code-badge">Account Management.xlsx</code>.
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -1675,7 +1199,7 @@ def render_login_portal():
             default_user = st.query_params.get("user", "")
             uname_val = st.text_input("Username", value=default_user, placeholder="Enter username (e.g. achakrabort4, crakha1, admin)", key="input_uname")
             pass_val = st.text_input("Password", type="password", placeholder="Enter your password", key="input_pword")
-            login_btn = st.form_submit_button("Sign In to Isotope", type="primary", use_container_width=True)
+            login_btn = st.form_submit_button("Sign In to LenAI", type="primary", use_container_width=True)
 
             if login_btn:
                 if not uname_val.strip() or not pass_val.strip():
@@ -1732,38 +1256,38 @@ else:
 # ---------------------------------------------------------
 with st.sidebar:
     st.markdown("""
-    <div style="display: flex; align-items: center; gap: 0.65rem; margin-bottom: 0.75rem;">
-        <div style="background: linear-gradient(135deg, #00f2fe 0%, #4f46e5 100%); color: white; width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.15rem; box-shadow: 0 0 14px rgba(0, 242, 254, 0.45);">
-            ⚡
-        </div>
+    <div style="display: flex; align-items: center; gap: 0.65rem; margin-bottom: 0.65rem;">
+        <img src="/app/static/lenai_logo_sm.png" alt="LenAI Logo" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 1.5px solid rgba(248, 113, 113, 0.50); box-shadow: 0 0 12px rgba(239, 68, 68, 0.42); flex-shrink: 0;">
         <div>
-            <div style="font-weight: 800; font-size: 1.05rem; color: #f8fafc; line-height: 1.15; font-family: 'JetBrains Mono', monospace;">Isotope</div>
-            <div style="font-size: 0.73rem; color: #94a3b8; font-weight: 500;">AI Companion • Offline</div>
+            <div class="lenai-title" style="font-weight: 800; font-size: 1.05rem; line-height: 1.15; font-family: 'JetBrains Mono', monospace;">LenAI</div>
+            <div class="lenai-muted" style="font-size: 0.72rem; font-weight: 500;">Your Intelligence. Your Way</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
 
+    _render_theme_switcher("sidebar_theme_selector")
+
     # User Profile & Workspace Card
     role_badge = "👑 Admin" if is_admin else "👤 User"
-    badge_bg = "rgba(245, 158, 11, 0.20)" if is_admin else "rgba(56, 189, 248, 0.18)"
-    badge_color = "#fbbf24" if is_admin else "#38bdf8"
+    badge_bg = theme_palette["role_badge_admin_bg"] if is_admin else theme_palette["role_badge_user_bg"]
+    badge_color = theme_palette["role_badge_admin_fg"] if is_admin else theme_palette["role_badge_user_fg"]
     user_initials = "".join([part[0].upper() for part in current_user.get("name", "User").split()[:2]]) or "U"
 
     st.markdown(f"""
-    <div style="background: rgba(13, 20, 36, 0.86); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 12px; padding: 0.75rem 0.85rem; margin-bottom: 0.65rem; box-shadow: 0 4px 14px rgba(0,0,0,0.35);">
+    <div class="lenai-card" style="padding: 0.75rem 0.85rem; margin-top: 0.45rem; margin-bottom: 0.65rem;">
         <div style="display: flex; align-items: center; gap: 0.65rem;">
             <div style="width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #06b6d4 0%, #7c3aed 100%); color: white; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; box-shadow: 0 0 10px rgba(6, 182, 212, 0.35); flex-shrink: 0;">
                 {user_initials}
             </div>
             <div style="flex-grow: 1; min-width: 0;">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
-                    <span style="font-weight: 700; font-size: 0.86rem; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{current_user.get('name', 'User')}</span>
+                    <span class="lenai-title" style="font-weight: 700; font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{current_user.get('name', 'User')}</span>
                     <span style="background: {badge_bg}; color: {badge_color}; border: 1px solid {badge_color}44; font-size: 0.68rem; font-weight: 700; padding: 2px 6px; border-radius: 5px; flex-shrink: 0;">{role_badge}</span>
                 </div>
-                <div style="font-size: 0.72rem; color: #94a3b8; margin-top: 1px; display: flex; align-items: center; gap: 4px;">
+                <div class="lenai-muted" style="font-size: 0.72rem; margin-top: 1px; display: flex; align-items: center; gap: 4px;">
                     <span>@{current_user.get('username', 'user')}</span>
                     <span>•</span>
-                    <span style="font-family: monospace; color: #64748b; font-size: 0.68rem;">workspace/{current_user.get('username', 'user')}</span>
+                    <span style="font-family: monospace; font-size: 0.68rem;">workspace/{current_user.get('username', 'user')}</span>
                 </div>
             </div>
         </div>
@@ -1772,7 +1296,7 @@ with st.sidebar:
 
     def _start_new_chat_session() -> None:
         """Creates a fresh isolated conversation for the active user and switches to it."""
-        target_model = st.session_state.get("selected_model_val", model_names[0] if model_names else "gemma4:12b")
+        target_model = st.session_state.get("selected_model_val", AUTO_MODEL_OPTION)
         new_conv_id = create_new_conversation("New Chat", target_model, user_id=curr_uname)
         st.session_state["active_conv_id"] = new_conv_id
         st.session_state["messages"] = []
@@ -1808,13 +1332,15 @@ with st.sidebar:
     # Module Navigation
     # Rule 1: Only Admin can access Account Management, Usage Audit & System Settings
     if is_admin:
-        default_nav = ["💬 Chat", "📚 Lenovo Tips & Issues", "👥 Account Management", "📊 Audit & Analytics"]
+        default_nav = ["💬 Chat", "🎬 Part Removal Videos", "📚 Lenovo Tips & Issues", "📜 SOPs & Policies", "👥 Account Management", "📊 Audit & Analytics"]
     else:
-        default_nav = ["💬 Chat", "📚 Lenovo Tips & Issues"]
+        default_nav = ["💬 Chat", "🎬 Part Removal Videos", "📚 Lenovo Tips & Issues", "📜 SOPs & Policies"]
 
     ALL_MODULE_PAGES = [
         "💬 Chat",
+        "🎬 Part Removal Videos",
         "📚 Lenovo Tips & Issues",
+        "📜 SOPs & Policies",
         "👥 Account Management" if is_admin else None,
         "📊 Audit & Analytics" if is_admin else None,
         "🧠 AI Tool Memory Hub" if is_admin else None,
@@ -1832,7 +1358,9 @@ with st.sidebar:
         for i, opt in enumerate(nav_options):
             if (
                 req_page.lower() in opt.lower()
+                or (req_page.lower() in ["prv", "video", "videos"] and "part removal" in opt.lower())
                 or (req_page.lower() in ["kb", "tips", "lenovo"] and "lenovo" in opt.lower())
+                or (req_page.lower() in ["sop", "sops", "policy", "policies"] and "sop" in opt.lower())
                 or (req_page.lower() in ["more", "settings"] and is_admin and "account management" in opt.lower())
                 or (req_page.lower() in ["chat", "studio"] and "chat" in opt.lower())
             ):
@@ -1881,8 +1409,8 @@ with st.sidebar:
                 run_async(ollama_service.start_service())
                 st.rerun()
 
-    # Live Auto Load Balancer Telemetry Card (Low-overhead 12s auto-refresh fragment)
-    @st.fragment(run_every="12s")
+    # Live Auto Load Balancer Telemetry Card (Low-overhead 30s refresh so idle polling never stalls chat)
+    @st.fragment(run_every="30s")
     def render_sidebar_balancer_widget():
         try:
             live_tele = get_live_telemetry(force_refresh=False)
@@ -1904,14 +1432,14 @@ with st.sidebar:
                 gpu_line += f" <span style='color: #059669;'>({lb_gpu_util:.0f}% GPU)</span>"
 
             st.markdown(f"""
-            <div style="margin-top: 0.65rem; background: rgba(13, 20, 36, 0.86); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 10px; padding: 0.55rem 0.75rem; box-shadow: 0 4px 14px rgba(0,0,0,0.32);">
-                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.74rem; font-weight: 700; color: #f8fafc; margin-bottom: 3px;">
+            <div class="lenai-card" style="margin-top: 0.65rem; border-radius: 10px; padding: 0.55rem 0.75rem;">
+                <div class="lenai-title" style="display: flex; justify-content: space-between; align-items: center; font-size: 0.74rem; font-weight: 700; margin-bottom: 3px;">
                     <span>⚡ Auto Balancer</span>
                     <span style="color: {lb_tier_color}; font-weight: 700;">{lb_tier_badge}</span>
                 </div>
-                <div style="font-size: 0.71rem; color: #94a3b8; line-height: 1.35;">
-                    CPU: <b style="color: #f8fafc;">{lb_cpu.get('percent_used', 0.0)}%</b> • RAM: <b style="color: #f8fafc;">{lb_ram_used}/{lb_mem.get('total_gb', 0)} GB</b>{gpu_line}<br>
-                    Allocation: <b style="color: #38bdf8;">{lb_threads} Cores</b> • Safe Ctx: <b style="color: #c084fc;">{lb_safe_ctx} tok</b>
+                <div class="lenai-muted" style="font-size: 0.71rem; line-height: 1.35;">
+                    CPU: <b class="lenai-title">{lb_cpu.get('percent_used', 0.0)}%</b> • RAM: <b class="lenai-title">{lb_ram_used}/{lb_mem.get('total_gb', 0)} GB</b>{gpu_line}<br>
+                    Allocation: <b style="color: #0284c7;">{lb_threads} Cores</b> • Safe Ctx: <b style="color: #9333ea;">{lb_safe_ctx} tok</b>
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -2064,17 +1592,16 @@ def render_model_recommendations_section(models_list, key_prefix="rec", compact=
 
     # Header Card
     st.markdown(
-        f'<div style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); '
-        f'border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.85rem 1rem; margin-top: 0.5rem; margin-bottom: 0.85rem;">'
+        f'<div class="lenai-subcard" style="padding: 0.85rem 1rem; margin-top: 0.5rem; margin-bottom: 0.85rem;">'
         f'<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">'
-        f'<span style="font-weight: 800; font-size: 0.92rem; color: #0f172a; display: flex; align-items: center; gap: 6px;">'
+        f'<span class="lenai-title" style="font-weight: 800; font-size: 0.92rem; display: flex; align-items: center; gap: 6px;">'
         f'💡 Hardware-Tuned LLM Advisor'
         f'</span>'
-        f'<span style="font-size: 0.72rem; font-weight: 700; background: #ffffff; color: {tier_color}; padding: 2px 8px; border-radius: 9999px; border: 1px solid #cbd5e1;">'
+        f'<span class="lenai-code-badge" style="font-size: 0.72rem; font-weight: 700; color: {tier_color}; padding: 2px 8px; border-radius: 9999px;">'
         f'{spec.tier_badge}'
         f'</span>'
         f'</div>'
-        f'<div style="font-size: 0.78rem; color: #475569; line-height: 1.4;">'
+        f'<div class="lenai-muted" style="font-size: 0.78rem; line-height: 1.4;">'
         f'<b>Detected Hardware:</b> {spec.cpu_name} ({spec.cpu_cores} threads) • {spec.ram_total_gb:.1f} GB RAM ({spec.ram_available_gb:.1f} GB Free) • '
         f'<b>{spec.gpu_name}</b> ({spec.vram_gb:.1f} GB VRAM{" Unified" if spec.is_unified_memory else ""})'
         f'</div>'
@@ -2087,23 +1614,23 @@ def render_model_recommendations_section(models_list, key_prefix="rec", compact=
         col_hero1, col_hero2 = st.columns([3.2, 1.8])
         with col_hero1:
             hero_html = (
-                f'<div style="background: #ffffff; border: 1.5px solid #10b981; border-radius: 8px; padding: 0.75rem 0.9rem; margin-bottom: 0.6rem;">'
+                f'<div class="lenai-card" style="border: 1.5px solid #10b981; border-radius: 8px; padding: 0.75rem 0.9rem; margin-bottom: 0.6rem;">'
                 f'<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">'
-                f'<span style="font-size: 0.72rem; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: 0.04em;">'
+                f'<span style="font-size: 0.72rem; font-weight: 700; color: #10b981; text-transform: uppercase; letter-spacing: 0.04em;">'
                 f'★ #1 Top Recommendation For Your System'
                 f'</span>'
-                f'<span style="font-size: 0.7rem; font-weight: 700; background: #ecfdf5; color: #059669; padding: 1px 6px; border-radius: 4px;">'
+                f'<span class="brand-pill pill-success" style="font-size: 0.7rem; padding: 1px 6px; border-radius: 4px;">'
                 f'{primary.fit_badge}'
                 f'</span>'
                 f'</div>'
                 f'<div style="display: flex; align-items: baseline; gap: 8px;">'
-                f'<span style="font-size: 1rem; font-weight: 800; color: #0f172a;">{primary.name}</span>'
-                f'<code style="font-size: 0.78rem; background: #f1f5f9; color: #0369a1; padding: 1px 5px; border-radius: 4px;">{primary.tag}</code>'
+                f'<span class="lenai-title" style="font-size: 1rem; font-weight: 800;">{primary.name}</span>'
+                f'<code class="lenai-code-badge" style="font-size: 0.78rem; padding: 1px 5px; border-radius: 4px;">{primary.tag}</code>'
                 f'</div>'
-                f'<div style="font-size: 0.78rem; color: #334155; margin-top: 3px; line-height: 1.35;">'
+                f'<div class="lenai-body" style="font-size: 0.78rem; margin-top: 3px; line-height: 1.35;">'
                 f'<b>Why it fits:</b> {primary.reason}'
                 f'</div>'
-                f'<div style="font-size: 0.72rem; color: #64748b; margin-top: 5px;">'
+                f'<div class="lenai-muted" style="font-size: 0.72rem; margin-top: 5px;">'
                 f'Size: <b>{primary.download_size}</b> • Mode: <b>{primary.execution_mode}</b>'
                 f'</div>'
                 f'</div>'
@@ -2113,8 +1640,8 @@ def render_model_recommendations_section(models_list, key_prefix="rec", compact=
             st.markdown("<div style='height: 4px;'></div>", unsafe_allow_html=True)
             if primary.is_installed:
                 st.markdown(
-                    f'<div style="text-align: center; padding: 0.65rem 0.5rem; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; color: #065f46; font-weight: 700; font-size: 0.8rem;">'
-                    f'✅ Already Installed<br><span style="font-size: 0.7rem; font-weight: 400; color: #047857;">Ready to chat</span>'
+                    f'<div class="pill-success" style="text-align: center; padding: 0.65rem 0.5rem; border-radius: 8px; font-weight: 700; font-size: 0.8rem;">'
+                    f'✅ Already Installed<br><span style="font-size: 0.7rem; font-weight: 400;">Ready to chat</span>'
                     f'</div>',
                     unsafe_allow_html=True
                 )
@@ -2160,13 +1687,13 @@ def render_model_recommendations_section(models_list, key_prefix="rec", compact=
                 for r in cat_models:
                     c_info, c_action = st.columns([3.3, 1.7])
                     with c_info:
-                        installed_badge = " <span style='color: #059669; font-size: 0.72rem; font-weight: 700;'>[Installed ✅]</span>" if r.is_installed else ""
+                        installed_badge = " <span style='color: #10b981; font-size: 0.72rem; font-weight: 700;'>[Installed ✅]</span>" if r.is_installed else ""
                         st.markdown(
                             f"**{r.name}** (`{r.tag}`){installed_badge} &nbsp; "
-                            f"<span style='font-size: 0.7rem; background: #e0f2fe; color: #0369a1; padding: 1px 5px; border-radius: 4px; font-weight: 600;'>{r.fit_badge}</span><br>"
-                            f"<span style='font-size: 0.78rem; color: #475569;'>{r.description}</span><br>"
+                            f"<span class='brand-pill pill-indigo' style='font-size: 0.7rem; padding: 1px 5px; border-radius: 4px;'>{r.fit_badge}</span><br>"
+                            f"<span class='lenai-muted' style='font-size: 0.78rem;'>{r.description}</span><br>"
                             f"<span style='font-size: 0.75rem; color: #0284c7;'><b>Hardware Fit:</b> {r.reason}</span><br>"
-                            f"<span style='font-size: 0.7rem; color: #64748b;'>Download: {r.download_size} • Params: {r.parameter_size} • Mode: {r.execution_mode}</span>",
+                            f"<span class='lenai-muted' style='font-size: 0.7rem;'>Download: {r.download_size} • Params: {r.parameter_size} • Mode: {r.execution_mode}</span>",
                             unsafe_allow_html=True
                         )
                     with c_action:
@@ -2213,14 +1740,14 @@ def render_diagnostics_section():
     adapters = sys_sum.get("detected_adapters", [])
     adapters_html = ""
     if adapters:
-        adapter_badges = " ".join([f"<code style='background: #e2e8f0; color: #1e293b; padding: 2px 6px; border-radius: 4px; font-size: 0.78rem; margin-right: 4px;'>{a}</code>" for a in adapters])
-        adapters_html = f"<div style='margin-top: 6px; font-size: 0.82rem; color: #475569;'><b>Display Adapters:</b> {adapter_badges}</div>"
+        adapter_badges = " ".join([f"<code class='lenai-code-badge' style='font-size: 0.78rem; margin-right: 4px;'>{a}</code>" for a in adapters])
+        adapters_html = f"<div class='lenai-muted' style='margin-top: 6px; font-size: 0.82rem;'><b>Display Adapters:</b> {adapter_badges}</div>"
 
     accel_box_html = (
-        f'<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1.25rem;">'
-        f'<div><span style="font-weight: 600; color: #1e293b;">⚡ Primary Accelerator:</span> '
+        f'<div class="lenai-subcard" style="padding: 0.75rem 1rem; margin-bottom: 1.25rem;">'
+        f'<div><span class="lenai-title" style="font-weight: 600;">⚡ Primary Accelerator:</span> '
         f'<span style="color: #0284c7; font-weight: 600;">{accel.get("name", "CPU")}</span> — '
-        f'<span style="color: #475569; font-size: 0.88rem;">{accel.get("details", "")}</span></div>'
+        f'<span class="lenai-muted" style="font-size: 0.88rem;">{accel.get("details", "")}</span></div>'
         f'{adapters_html}'
         f'</div>'
     )
@@ -2277,14 +1804,14 @@ def render_diagnostics_section():
         temp_info = f" • <b>Temp:</b> {gpu_temp:.0f}°C" if gpu_temp > 0 else ""
 
         profile_card_html = (
-            f'<div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.85rem 1.1rem; margin-top: 0.5rem; margin-bottom: 1.25rem;">'
+            f'<div class="lenai-card" style="padding: 0.85rem 1.1rem; margin-top: 0.5rem; margin-bottom: 1.25rem;">'
             f'<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">'
-            f'<span style="font-weight: 700; color: #0f172a; font-size: 0.9rem;">'
+            f'<span class="lenai-title" style="font-weight: 700; font-size: 0.9rem;">'
             f'Active Balance Profile: <span style="color: {lb_prof["color"]};">{lb_prof["title"]}</span>'
             f'</span>'
             f'<span class="brand-pill pill-success" style="font-size: 0.75rem;">Automatic Balancing Active</span>'
             f'</div>'
-            f'<div style="font-size: 0.82rem; color: #475569; line-height: 1.45;">'
+            f'<div class="lenai-muted" style="font-size: 0.82rem; line-height: 1.45;">'
             f'{lb_prof["description"]}<br>'
             f'{vram_info}{gpu_info}{temp_info}'
             + (f'<br>' if vram_info else '')
@@ -2385,8 +1912,8 @@ def render_diagnostics_section():
             st.divider()
 
             # Clean native Streamlit header with count pills
-            active_badge = f"<span style='font-size: 0.72rem; padding: 2px 8px; border-radius: 12px; background: #e0f2fe; color: #0284c7; font-weight: 600; vertical-align: middle; margin-left: 6px;'>{len(active_jobs)} Active</span>" if active_jobs else ""
-            finished_badge = f"<span style='font-size: 0.72rem; padding: 2px 8px; border-radius: 12px; background: #dcfce7; color: #16a34a; font-weight: 600; vertical-align: middle; margin-left: 6px;'>{len(finished_jobs)} Finished</span>" if finished_jobs else ""
+            active_badge = f"<span class='brand-pill pill-indigo' style='font-size: 0.72rem; padding: 2px 8px; vertical-align: middle; margin-left: 6px;'>{len(active_jobs)} Active</span>" if active_jobs else ""
+            finished_badge = f"<span class='brand-pill pill-success' style='font-size: 0.72rem; padding: 2px 8px; vertical-align: middle; margin-left: 6px;'>{len(finished_jobs)} Finished</span>" if finished_jobs else ""
             st.markdown(f"##### 📥 Background Model Downloads {active_badge} {finished_badge}", unsafe_allow_html=True)
 
             # Global action buttons when multiple downloads exist
@@ -2417,13 +1944,13 @@ def render_diagnostics_section():
                     st.markdown(f"📦 **`{m_name}`**")
                 with col_j_badge:
                     if st_val == "downloading":
-                        st.markdown("<div style='text-align: right;'><span style='font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; background: #e0f2fe; color: #0284c7; font-weight: 600;'>🔵 Downloading</span></div>", unsafe_allow_html=True)
+                        st.markdown("<div style='text-align: right;'><span class='brand-pill pill-indigo' style='font-size: 0.72rem; padding: 2px 8px;'>🔵 Downloading</span></div>", unsafe_allow_html=True)
                     elif st_val == "complete":
-                        st.markdown("<div style='text-align: right;'><span style='font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; background: #dcfce7; color: #16a34a; font-weight: 600;'>🟢 Complete</span></div>", unsafe_allow_html=True)
+                        st.markdown("<div style='text-align: right;'><span class='brand-pill pill-success' style='font-size: 0.72rem; padding: 2px 8px;'>🟢 Complete</span></div>", unsafe_allow_html=True)
                     elif st_val == "stopped":
-                        st.markdown("<div style='text-align: right;'><span style='font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; background: #fef3c7; color: #d97706; font-weight: 600;'>🟠 Stopped</span></div>", unsafe_allow_html=True)
+                        st.markdown("<div style='text-align: right;'><span class='brand-pill pill-warning' style='font-size: 0.72rem; padding: 2px 8px;'>🟠 Stopped</span></div>", unsafe_allow_html=True)
                     else:
-                        st.markdown("<div style='text-align: right;'><span style='font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; background: #fee2e2; color: #dc2626; font-weight: 600;'>🔴 Error</span></div>", unsafe_allow_html=True)
+                        st.markdown("<div style='text-align: right;'><span style='font-size: 0.72rem; padding: 2px 8px; border-radius: 9999px; background: var(--pill-error-bg); color: var(--pill-error-fg); font-weight: 700;'>🔴 Error</span></div>", unsafe_allow_html=True)
 
                 if st_val == "downloading":
                     col_pb, col_stop = st.columns([4.0, 1.0])
@@ -2495,12 +2022,12 @@ def render_diagnostics_section():
         render_download_progress_monitor()
 
     with col_d2:
-        st.markdown("##### 🛡️ Isotope Engine Health")
+        st.markdown("##### 🛡️ LenAI Engine Health")
         st.write(f"**Chat & Inference:** 🟢 Online (`{selected_model}`)")
         st.write(f"**Web Search Engine:** {'🟢 Online & Active' if settings.enable_web_search else '🟠 Offline / Privacy Mode'}")
         st.write(f"**Active Workspace:** `{settings.workspace_root.name}`")
         st.write(f"**Local Database:** `Connected (SQLite WAL Mode)`")
-        st.info("💡 Isotope is optimized for high-speed local inference, autonomous coding, report synthesis, and live web search.")
+        st.info("💡 LenAI is optimized for high-speed local inference, autonomous coding, report synthesis, and live web search.")
 
     st.markdown("---")
     st.markdown("##### 💾 Storage & Data Persistence")
@@ -2527,16 +2054,16 @@ else:
 brand_banner_html = (
     '<div class="brand-container">'
     '<div style="display: flex; align-items: center; gap: 0.85rem;">'
-    '<img src="/app/static/ai_core_orb_sm.jpg" style="width: 38px; height: 38px; border-radius: 50%; box-shadow: 0 0 12px rgba(0, 242, 254, 0.45); border: 1.5px solid rgba(56, 189, 248, 0.5); object-fit: cover;">'
+    '<img src="/app/static/lenai_logo_sm.png" alt="LenAI Logo" style="width: 40px; height: 40px; border-radius: 50%; box-shadow: 0 0 14px rgba(239, 68, 68, 0.45); border: 1.5px solid rgba(248, 113, 113, 0.50); object-fit: cover;">'
     '<div>'
     '<div class="brand-title">'
-    '<span style="background: linear-gradient(135deg, #38bdf8 0%, #818cf8 50%, #c084fc 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap;">ISOTOPE - AI COMPANION</span>'
+    '<span class="lenai-brand-grad" style="font-weight: 800; letter-spacing: -0.01em; white-space: nowrap;">LenAI – Your Intelligence. Your Way</span>'
     '<span class="brand-pill pill-success">100% Private</span>'
     f'<span class="brand-pill pill-indigo">{selected_model}</span>'
     f'{active_dl_html}'
     '</div>'
-    '<p style="font-size: 0.8rem; color: #94a3b8; margin: 0.2rem 0 0 0;">'
-    'Private AI companion with air-gapped reasoning, autonomous coding agents, executive reports, and memory sync.'
+    '<p class="lenai-muted" style="font-size: 0.8rem; margin: 0.2rem 0 0 0;">'
+    'Your Intelligence. Your Way with air-gapped reasoning, autonomous coding agents, executive reports, and memory sync.'
     '</p>'
     '</div>'
     '</div>'
@@ -2614,7 +2141,7 @@ def render_admin_audit_dashboard(key_prefix: str = "audit", show_title: bool = T
         st.download_button(
             label="📥 Export Audit CSV",
             data=csv_bytes,
-            file_name=f"isotope_usage_audit_{datetime.datetime.now().strftime('%Y%m%d_%H%M')}.csv",
+            file_name=f"lenai_usage_audit_{datetime.datetime.now().strftime('%Y%m%d_%H%M')}.csv",
             mime="text/csv",
             key=f"{key_prefix}_export_csv",
             use_container_width=True,
@@ -2681,10 +2208,10 @@ def render_admin_audit_dashboard(key_prefix: str = "audit", show_title: bool = T
             df_daily = pd.DataFrame(daily_rows)
             chart_daily = (
                 alt.Chart(df_daily)
-                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color="#00f2fe")
+                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, color=theme_palette["chart_bar_primary"])
                 .encode(
-                    x=alt.X("Date:N", title="Date", axis=alt.Axis(labelColor="#94a3b8", titleColor="#cbd5e1")),
-                    y=alt.Y("Actions:Q", title="Prompts & Actions", axis=alt.Axis(labelColor="#94a3b8", titleColor="#cbd5e1", gridColor="rgba(56,189,248,0.12)")),
+                    x=alt.X("Date:N", title="Date", axis=alt.Axis(labelColor=theme_palette["chart_axis_label"], titleColor=theme_palette["chart_axis_title"])),
+                    y=alt.Y("Actions:Q", title="Prompts & Actions", axis=alt.Axis(labelColor=theme_palette["chart_axis_label"], titleColor=theme_palette["chart_axis_title"], gridColor=theme_palette["chart_grid"])),
                     tooltip=["Date:N", "Actions:Q", "Logins:Q", "Unique Users:Q", "Est. Tokens:Q"],
                 )
                 .properties(height=250)
@@ -2704,12 +2231,12 @@ def render_admin_audit_dashboard(key_prefix: str = "audit", show_title: bool = T
                 alt.Chart(df_users)
                 .mark_bar(cornerRadiusTopRight=4, cornerRadiusBottomRight=4)
                 .encode(
-                    x=alt.X("Total Activity:Q", title="Total Interactions (Actions + Logins)", axis=alt.Axis(labelColor="#94a3b8", titleColor="#cbd5e1", gridColor="rgba(56,189,248,0.12)")),
-                    y=alt.Y("Username:N", sort="-x", title="User", axis=alt.Axis(labelColor="#e2e8f0", titleColor="#cbd5e1")),
+                    x=alt.X("Total Activity:Q", title="Total Interactions (Actions + Logins)", axis=alt.Axis(labelColor=theme_palette["chart_axis_label"], titleColor=theme_palette["chart_axis_title"], gridColor=theme_palette["chart_grid"])),
+                    y=alt.Y("Username:N", sort="-x", title="User", axis=alt.Axis(labelColor=theme_palette["chart_axis_title"], titleColor=theme_palette["chart_axis_title"])),
                     color=alt.Color("Status:N", scale=alt.Scale(
                         domain=["🟢 Online", "🔵 Active User", "⚪ Unused"],
-                        range=["#10b981", "#38bdf8", "#475569"]
-                    ), legend=alt.Legend(orient="bottom", title=None, columns=3, labelColor="#cbd5e1")),
+                        range=["#10b981", theme_palette["chart_bar_secondary"], "#64748b"]
+                    ), legend=alt.Legend(orient="bottom", title=None, columns=3, labelColor=theme_palette["chart_axis_title"])),
                     tooltip=["Name:N", "Username:N", "Status:N", "Logins:Q", "Usage Actions:Q", "Prompts History:Q", "Est. Tokens:Q"],
                 )
                 .properties(height=250)
@@ -2724,10 +2251,10 @@ def render_admin_audit_dashboard(key_prefix: str = "audit", show_title: bool = T
         df_models = pd.DataFrame(model_rows)
         chart_models = (
             alt.Chart(df_models)
-            .mark_bar(cornerRadiusTopRight=4, cornerRadiusBottomRight=4, color="#38bdf8")
+            .mark_bar(cornerRadiusTopRight=4, cornerRadiusBottomRight=4, color=theme_palette["chart_bar_secondary"])
             .encode(
-                x=alt.X("Requests:Q", title="Requests / Chats", axis=alt.Axis(labelColor="#94a3b8", titleColor="#cbd5e1", gridColor="rgba(56,189,248,0.12)")),
-                y=alt.Y("Model:N", sort="-x", title="", axis=alt.Axis(labelColor="#e2e8f0")),
+                x=alt.X("Requests:Q", title="Requests / Chats", axis=alt.Axis(labelColor=theme_palette["chart_axis_label"], titleColor=theme_palette["chart_axis_title"], gridColor=theme_palette["chart_grid"])),
+                y=alt.Y("Model:N", sort="-x", title="", axis=alt.Axis(labelColor=theme_palette["chart_axis_title"])),
                 tooltip=["Model:N", "Requests:Q", "Est. Tokens:Q", "Avg Latency (ms):Q"],
             )
             .properties(height=220)
@@ -2952,6 +2479,7 @@ from app.services.lenovo_kb_service import (
     DIRECT_VIDEO_LINK_RE as _DIRECT_VIDEO_LINK_RE,
     extract_kb_video_meta_from_text as _extract_kb_video_meta_svc,
     find_kb_video_targets as _find_kb_video_targets,
+    is_video_only_kb_entry as _is_video_only_kb_entry,
     resolve_chat_kb_videos as _resolve_chat_kb_videos_svc,
     rewrite_support_url_for_display as _rewrite_support_url_for_display,
 )
@@ -3117,6 +2645,139 @@ def _render_kb_video_player(
     elif resolved_url:
         note = f" ({err_msg})" if err_msg else ""
         st.info(f"🔗 Redirected support link ready{note}: [{resolved_url}]({resolved_url})")
+
+
+def render_part_removal_video_explorer():
+    """Dedicated Part Removal Videos search tool supporting exact Model Name, MT, MTM, HT ID & Part filtering."""
+    st.markdown("### 🎬 Part Removal Video Finder")
+    st.caption(
+        "Search Lenovo Part Removal & Replacement Videos by exact **Model Name**, **Machine Type (MT)**, **MTM** (auto-bridged via PSREF), "
+        "or **Solution ID (`HT...`)** — or type `/prv <model or MTM>` directly inside Chat."
+    )
+
+    kb_svc = _ensure_kb_video_resolver()
+    stats = kb_svc.get_stats()
+    video_count = int((stats.get("by_type") or {}).get("video_guide", 0))
+
+    m1, m2, m3 = st.columns(3)
+    with m1:
+        st.metric("Indexed Video Guides", f"{video_count:,}")
+    with m2:
+        st.metric("Chat Tag Shortcut", "/prv <model | MTM>")
+    with m3:
+        st.metric("KB Sync Status", "Live / Auto-Synced" if video_count else "Empty")
+
+    c_q, c_part, c_lim = st.columns([2.4, 1.2, 0.7])
+    with c_q:
+        prv_query = st.text_input(
+            "Model Name, Machine Type (MT), MTM, or Solution ID",
+            placeholder="e.g. ThinkPad T14 Gen 4, 83HX00A5IN, Yoga 7 14IML9, Legion 9 16IRX8, 21CB, HT513651",
+            key="prv_explorer_query",
+        )
+    with c_part:
+        part_choices = [
+            "All Parts",
+            "Battery",
+            "SSD / Storage",
+            "RAM / Memory",
+            "Keyboard",
+            "Fan / Thermal",
+            "LCD / Display / Screen",
+            "Base Cover / Bottom Case",
+            "Motherboard / System Board",
+            "WiFi / Wireless",
+            "Touchpad / Trackpad",
+            "Hinge / Bezel",
+            "CMOS / Coin Cell",
+        ]
+        sel_part = st.selectbox("Component / Part Filter", options=part_choices, index=0, key="prv_part_filter")
+    with c_lim:
+        prv_limit = st.selectbox("Results", options=[10, 20, 40], index=0, key="prv_limit_select")
+
+    part_hint_val = "" if sel_part == "All Parts" else sel_part.split("/")[0].strip().lower()
+    use_live_psref = bool(st.session_state.get("enable_web_search_val", True))
+    results = kb_svc.search_part_removal_videos(
+        query=prv_query,
+        limit=prv_limit,
+        min_score=15.0,
+        psref_lookup_fn=psref_service.lookup_sync if use_live_psref else None,
+        part_hint=part_hint_val,
+    )
+
+    if prv_query.strip() and st.session_state.get("_last_logged_prv_q") != prv_query.strip():
+        st.session_state["_last_logged_prv_q"] = prv_query.strip()
+        audit_service.record_event(
+            username=curr_uname,
+            user_role=user_role,
+            event_type="prv",
+            details=f"PRV Explorer query: {prv_query.strip()[:80]} ({len(results)} hits)",
+        )
+
+    if not results:
+        st.warning(
+            "No matching Part Removal Video models found for that query. "
+            "Try entering a shorter family name (e.g. `ThinkPad T14`, `IdeaPad Slim 5`, `Yoga 7`), a 4-char MT (`21CB`), or a 10-char MTM (`83HX00A5IN`)."
+        )
+        return
+
+    top_item = results[0]
+    if prv_query.strip():
+        has_exact = any(r.get("exact_match") for r in results)
+        if not has_exact:
+            st.info(
+                f"No exact match found for `{prv_query.strip()}` in the indexed video workbook — "
+                f"showing the **closest {len(results)} matching series** below."
+            )
+
+    # Track selected candidate for inline playback when multiple sibling models match
+    sel_state_key = "prv_selected_entry_id"
+    if st.session_state.get("_prv_last_q") != f"{prv_query}|{sel_part}":
+        st.session_state["_prv_last_q"] = f"{prv_query}|{sel_part}"
+        st.session_state[sel_state_key] = top_item["id"]
+
+    active_id = st.session_state.get(sel_state_key) or top_item["id"]
+    active_item = next((r for r in results if r["id"] == active_id), top_item)
+
+    if prv_query.strip() or active_id != top_item["id"]:
+        st.markdown(f"#### Selected Model: **{active_item.get('model_names', active_item.get('title'))}**")
+        meta_bits = []
+        if active_item.get("exact_match"):
+            meta_bits.append(f"✅ **{active_item.get('match_reason', 'Exact Match')}**")
+        else:
+            meta_bits.append(f"🔎 **{active_item.get('match_reason', 'Closest Match')}**")
+        if active_item.get("machine_types"):
+            meta_bits.append(f"MT: `{active_item['machine_types']}`")
+        if active_item.get("issue_code"):
+            meta_bits.append(f"Solution: `{active_item['issue_code']}`")
+        st.caption(" • ".join(meta_bits))
+
+        hint_str = f"{prv_query.strip()} {part_hint_val}".strip() or str(active_item.get("model_names") or "")
+        vid_bundle = _resolve_chat_kb_videos(hint_str, [active_item], require_video_intent=False)
+        if vid_bundle:
+            _render_kb_video_player(
+                vid_bundle,
+                key_prefix=f"prv_player_{active_item['id']}",
+                autoplay=False,
+            )
+
+    st.markdown(f"##### Matching Models ({len(results)})")
+    for idx, item in enumerate(results, start=1):
+        badge = "✅ Exact" if item.get("exact_match") else "🔎 Closest"
+        mt_str = f" • MT: `{item['machine_types'][:45]}`" if item.get("machine_types") else ""
+        ht_str = f" • `{item['issue_code']}`" if item.get("issue_code") else ""
+        is_sel = item["id"] == active_item["id"] and (bool(prv_query.strip()) or active_id != top_item["id"])
+        with st.container(border=True):
+            c_info, c_btn = st.columns([4.2, 1.1])
+            with c_info:
+                st.markdown(f"**{idx}. {item.get('model_names') or item.get('title')}** — {badge}{ht_str}{mt_str}")
+                if item.get("links"):
+                    u_disp = _rewrite_support_url_for_display(item["links"][0]["url"])
+                    st.caption(f"[🔗 Support Link]({u_disp}) • Score `{item.get('score', 0)}`")
+            with c_btn:
+                btn_lbl = "▶ Playing" if is_sel else "🎬 Load Videos"
+                if st.button(btn_lbl, key=f"prv_pick_{item['id']}_{idx}", type="primary" if is_sel else "secondary", use_container_width=True):
+                    st.session_state[sel_state_key] = item["id"]
+                    st.rerun()
 
 
 def render_lenovo_kb_explorer():
@@ -3285,46 +2946,88 @@ def render_lenovo_kb_explorer():
                         )
 
     st.markdown("---")
-    with st.expander("📂 Tips & Resources Folder Status & Periodic Updates", expanded=False):
-        st.caption(f"Monitored Directory: `{stats['kb_dir']}`")
-        if stats["sources"]:
-            src_table = [
-                {
-                    "File Name": s["file_name"],
-                    "Size (KB)": round((s["file_size"] or 0) / 1024, 1),
-                    "Records Parsed": s["record_count"],
-                    "SOP Images": s["asset_count"],
-                    "Status": s["status"],
-                    "Last Synced": (s.get("last_synced_at") or "")[:19].replace("T", " "),
-                }
-                for s in stats["sources"]
-            ]
-            st.dataframe(src_table, use_container_width=True, hide_index=True)
+    kb_table = [
+        {
+            "File Name": s["file_name"],
+            "Size (KB)": round((s["file_size"] or 0) / 1024, 1),
+            "Records Parsed": s["record_count"],
+            "SOP Images": s["asset_count"],
+            "Status": s["status"],
+            "Last Synced": (s.get("last_synced_at") or "")[:19].replace("T", " "),
+        }
+        for s in stats["sources"]
+    ]
+    _render_folder_sync_panel(
+        expander_title="📂 Tips & Resources Folder Status & Periodic Updates",
+        monitored_dir=stats["kb_dir"],
+        src_table=kb_table,
+        is_admin_user=is_admin_user,
+        sync_btn_key="btn_force_kb_sync",
+        uploader_label="Admin Upload: Add or Replace Resource (.xlsx, .csv, .pdf, .docx, .md, .txt)",
+        uploader_key="kb_admin_resource_uploader",
+        upload_btn_key="btn_kb_upload_save",
+        upload_btn_label="📥 Save & Index Uploaded Resource(s)",
+        audit_event_type="tips",
+        sync_fn=lambda: lenovo_kb_service.sync_knowledge_base(force=True),
+        upload_fn=lambda name, data: lenovo_kb_service.save_uploaded_resource(name, data),
+        sync_details_fn=lambda res: f"Admin manual KB sync: {res.get('entries_count', 0)} records",
+        sync_toast_fn=lambda res: (
+            f"Synced {res.get('entries_count', 0)} KB records from {res.get('sources_count', 0)} files!",
+            "📚",
+        ),
+        restricted_msg="Folder re-sync and resource uploads are restricted to Admin accounts. Files updated inside `Tips & Resources` are indexed automatically.",
+    )
+
+
+def _render_folder_sync_panel(
+    *,
+    expander_title: str,
+    monitored_dir: str,
+    src_table: list,
+    is_admin_user: bool,
+    sync_btn_key: str,
+    uploader_label: str,
+    uploader_key: str,
+    upload_btn_key: str,
+    upload_btn_label: str,
+    audit_event_type: str,
+    sync_fn,
+    upload_fn,
+    sync_details_fn,
+    sync_toast_fn,
+    restricted_msg: str,
+):
+    """Shared folder status table + Admin-only force re-sync and upload panel."""
+    with st.expander(expander_title, expanded=False):
+        st.caption(f"Monitored Directory: `{monitored_dir}`")
+        if src_table:
+            st.dataframe(src_table, width="stretch", hide_index=True)
 
         if is_admin_user:
             c_sync, c_up = st.columns([1.0, 2.0])
             with c_sync:
-                if st.button("🔄 Force Re-Sync Folder Now", key="btn_force_kb_sync", use_container_width=True, type="primary"):
-                    sync_res = lenovo_kb_service.sync_knowledge_base(force=True)
+                if st.button("🔄 Force Re-Sync Folder Now", key=sync_btn_key, width="stretch", type="primary"):
+                    sync_res = sync_fn()
                     audit_service.record_event(
                         username=curr_uname,
                         user_role=user_role,
-                        event_type="tips",
-                        details=f"Admin manual KB sync: {sync_res.get('entries_count', 0)} records",
+                        event_type=audit_event_type,
+                        details=sync_details_fn(sync_res),
                     )
-                    st.toast(f"Synced {sync_res.get('entries_count', 0)} KB records from {sync_res.get('sources_count', 0)} files!", icon="📚")
+                    toast_msg, toast_icon = sync_toast_fn(sync_res)
+                    st.toast(toast_msg, icon=toast_icon)
                     st.rerun()
             with c_up:
-                up_kb_files = st.file_uploader(
-                    "Admin Upload: Add or Replace Resource (.xlsx, .csv, .pdf, .docx, .md, .txt)",
+                up_files = st.file_uploader(
+                    uploader_label,
                     accept_multiple_files=True,
-                    key="kb_admin_resource_uploader",
+                    key=uploader_key,
                 )
-                if up_kb_files and st.button("📥 Save & Index Uploaded Resource(s)", key="btn_kb_upload_save"):
+                if up_files and st.button(upload_btn_label, key=upload_btn_key):
                     saved_names = []
-                    for uf in up_kb_files:
+                    for uf in up_files:
                         try:
-                            up_res = lenovo_kb_service.save_uploaded_resource(uf.name, uf.getvalue())
+                            up_res = upload_fn(uf.name, uf.getvalue())
                             saved_names.append(up_res["saved_file"])
                         except Exception as up_err:
                             st.error(f"Failed saving {uf.name}: {up_err}")
@@ -3332,13 +3035,163 @@ def render_lenovo_kb_explorer():
                         audit_service.record_event(
                             username=curr_uname,
                             user_role=user_role,
-                            event_type="tips",
-                            details=f"Admin uploaded KB file(s): {', '.join(saved_names)}",
+                            event_type=audit_event_type,
+                            details=f"Admin uploaded {audit_event_type} file(s): {', '.join(saved_names)}",
                         )
                         st.success(f"Uploaded & indexed: {', '.join(saved_names)}")
                         st.rerun()
         else:
-            st.info("Folder re-sync and resource uploads are restricted to Admin accounts. Files updated inside `Tips & Resources` are indexed automatically.")
+            st.info(restricted_msg)
+
+
+def render_sop_policies_explorer():
+    """Dedicated searchable Lenovo SOPs & Policies Explorer with visual policy chart previews."""
+    is_admin_user = current_user.get("role", "").lower() == "admin"
+    st.markdown("### 📜 SOPs & Policies")
+    st.caption(
+        "Browse and search official Lenovo standard operating procedures, warranty rules, escalation workflows, "
+        "and visual policy guides indexed from `SOPs & Policies`."
+    )
+
+    stats = sop_policy_service.get_stats()
+    by_cat = stats.get("by_category", {})
+    pol_docs = by_cat.get("policy", {}).get("documents", 0)
+    sop_docs = by_cat.get("sop", {}).get("documents", 0)
+    last_sync_disp = (stats.get("last_synced_at") or "Not synced")[:16].replace("T", " ")
+
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        st.metric("Indexed Documents", stats["total_files"])
+    with k2:
+        st.metric("Indexed Sections", f"{stats['total_chunks']:,}")
+    with k3:
+        st.metric("Policies / SOPs", f"{pol_docs} / {sop_docs}", help="Indexed Policy documents / SOP documents")
+    with k4:
+        st.metric("Last Folder Sync", last_sync_disp)
+
+    st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
+
+    sop_query = st.text_input(
+        "🔍 Search SOPs, Policies, Rules, or Keywords",
+        placeholder="e.g. battery policy, dead pixel, ADP, restricted party screening, technical escalation, CEC...",
+        key="sop_explorer_query",
+    )
+
+    cat_options = {
+        "all": "All Categories",
+        "policy": "📜 Policies",
+        "sop": "📋 SOPs & Processes",
+        "guideline": "📘 Guidelines & References",
+    }
+    doc_options = ["all"] + [f["filename"] for f in stats.get("files", [])]
+    f1, f2, f3 = st.columns([1.2, 1.8, 0.9])
+    with f1:
+        sel_cat = st.selectbox(
+            "Category",
+            options=list(cat_options.keys()),
+            format_func=lambda k: cat_options[k],
+            key="sop_filter_category",
+        )
+    with f2:
+        sel_doc = st.selectbox(
+            "Document",
+            options=doc_options,
+            format_func=lambda k: "All Documents" if k == "all" else k,
+            key="sop_filter_file",
+        )
+    with f3:
+        res_limit = st.selectbox(
+            "Max Sections",
+            options=[20, 40, 80, 150],
+            index=0,
+            key="sop_filter_limit",
+        )
+
+    matches = sop_policy_service.browse(
+        query=sop_query,
+        category=sel_cat,
+        source_file=sel_doc,
+        limit=res_limit,
+    )
+
+    clean_q = sop_query.strip()
+    if clean_q and st.session_state.get("_last_logged_sop_q") != clean_q:
+        st.session_state["_last_logged_sop_q"] = clean_q
+        audit_service.record_event(
+            username=curr_uname,
+            user_role=user_role,
+            event_type="sop",
+            details=f"SOP & Policies query: {clean_q[:80]} ({len(matches)} hits)",
+        )
+
+    st.markdown(f"##### Showing **{len(matches)}** matching section(s)")
+    if not matches:
+        st.info("No matching SOPs or policies found for these filters. Try broadening your keyword or selecting All Documents.")
+    else:
+        badge_map = {
+            "policy": "📜 Policy",
+            "sop": "📋 SOP",
+            "guideline": "📘 Guideline",
+        }
+        for idx, item in enumerate(matches, start=1):
+            cat_key = (item.get("category") or "guideline").lower()
+            cat_badge = badge_map.get(cat_key, "📄 Document")
+            src_name = item.get("source_file", "")
+            page_ref = item.get("page_ref", "")
+            ref_txt = f" • {page_ref}" if page_ref else ""
+            header_lbl = f"{idx}. [{cat_badge}] {item.get('title', 'Untitled')} ({src_name}{ref_txt})"
+            auto_open = (bool(clean_q) and idx <= 2) or (sel_doc != "all" and idx == 1)
+            with st.expander(header_lbl, expanded=auto_open):
+                meta_parts = [f"Source: `{src_name}`", f"Category: {cat_badge}"]
+                if page_ref:
+                    meta_parts.append(f"Section: {page_ref}")
+                if clean_q and item.get("score"):
+                    meta_parts.append(f"Relevance: `{item['score']}`")
+                st.caption(" • ".join(meta_parts))
+
+                img_path = item.get("image_path") or ""
+                if img_path and os.path.exists(img_path):
+                    st.image(
+                        img_path,
+                        caption=f"{item.get('title', '')} ({src_name})",
+                        width="stretch",
+                        alt=item.get("title", "SOP policy image"),
+                    )
+                    if item.get("content"):
+                        st.markdown(f"**Extracted Text / Policy Notes:**\n\n{item['content']}")
+                elif item.get("content"):
+                    st.markdown(item["content"])
+
+    st.markdown("---")
+    sop_table = [
+        {
+            "File Name": f["filename"],
+            "Size (KB)": round((f.get("size") or 0) / 1024, 1),
+            "Indexed Chunks": int(f.get("chunk_count") or 0),
+            "Last Synced": (f.get("synced_at") or "")[:19].replace("T", " "),
+        }
+        for f in stats.get("files", [])
+    ]
+    _render_folder_sync_panel(
+        expander_title="📂 SOPs & Policies Folder Status & Periodic Updates",
+        monitored_dir=stats["sop_dir"],
+        src_table=sop_table,
+        is_admin_user=is_admin_user,
+        sync_btn_key="btn_force_sop_sync",
+        uploader_label="Admin Upload: Add or Replace SOP / Policy (.pdf, .png, .jpg, .docx, .xlsx, .csv, .md, .txt)",
+        uploader_key="sop_admin_uploader",
+        upload_btn_key="btn_sop_upload_save",
+        upload_btn_label="📥 Save & Index Uploaded Document(s)",
+        audit_event_type="sop",
+        sync_fn=lambda: sop_policy_service.sync_documents(force=True),
+        upload_fn=lambda name, data: sop_policy_service.save_uploaded_document(name, data),
+        sync_details_fn=lambda res: f"Admin manual SOP sync: {res.get('chunks', 0)} chunks from {res.get('files', 0)} files",
+        sync_toast_fn=lambda res: (
+            f"Synced {res.get('chunks', 0)} SOP/Policy sections from {res.get('files', 0)} files!",
+            "📜",
+        ),
+        restricted_msg="Folder re-sync and document uploads are restricted to Admin accounts. Files added to `SOPs & Policies` are indexed automatically.",
+    )
 
 
 def render_settings_section():
@@ -3372,6 +3225,15 @@ def render_settings_section():
             tab_diag = t_obj
 
     with tab_inf:
+        st.markdown("#### 🎨 Appearance & Theme")
+        col_th_l, col_th_r = st.columns([1.5, 1])
+        with col_th_l:
+            _render_theme_switcher("settings_theme_selector")
+        with col_th_r:
+            st.caption(
+                f"Active: **{'Light Mode' if active_ui_theme == 'light' else 'Dark Mode'}** • Background: `{Path(theme_palette['background_asset']).name}`"
+            )
+
         st.markdown("#### 🤖 Model Inference Parameters")
         st.caption("Configure the active local model, inference temperature, context capacity, and core instructions.")
 
@@ -3389,32 +3251,34 @@ def render_settings_section():
                     st.session_state["selected_model_val"] = new_m
                     st.session_state["chat_model_selector"] = new_m
 
-            s_idx = model_names.index(selected_model) if selected_model in model_names else 0
+            s_idx = selectable_models.index(selected_model) if selected_model in selectable_models else 0
             cur_sel_model = st.selectbox(
                 "Active Model",
-                options=model_names,
+                options=selectable_models,
                 index=s_idx,
                 key="settings_model_select",
                 on_change=on_settings_model_change,
-                help="Select any local model running on your Ollama server. Persists across sessions."
+                help="Keep ✨ Auto (Smart) enabled to let a fast local LLM pick the best model per query, or pin a specific model."
             )
 
             # Model Specification Pill & Hardware Fit Card
             specs_info = {
+                AUTO_MODEL_OPTION: ("Adaptive Local Routing", "All Installed Models", "Vision / Code / Reasoning", "Uses a fast local LLM to understand query complexity and auto-select the best model per prompt"),
                 "llama3.2:latest": ("3.2B Parameters", "2.0 GB", "100% GPU VRAM Fit", "Fastest reasoning, lightweight & responsive"),
                 "gemma4:12b": ("11.9B Parameters", "7.4 GB", "100% GPU VRAM Fit", "Excellent multi-step reasoning, coding, and instruction following"),
-                "gpt-oss:latest": ("20.9B Parameters", "13.8 GB", "Safe Attention Active", "Deep architectural reasoning, complex multi-turn logic")
+                "gpt-oss:20b": ("20.9B Parameters", "13.8 GB", "Safe Attention Active", "Deep architectural reasoning, complex multi-turn logic"),
+                "gpt-oss:latest": ("20.9B Parameters", "13.8 GB", "Safe Attention Active", "Deep architectural reasoning, complex multi-turn logic"),
             }
             spec = specs_info.get(cur_sel_model, ("Local LLM", "Ollama Managed", "CUDA Accelerated", "Local offline model"))
 
             st.markdown(f"""
-            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.75rem; padding: 0.85rem 1rem; margin: 0.4rem 0 1rem 0;">
+            <div class="lenai-subcard" style="border-radius: 0.75rem; padding: 0.85rem 1rem; margin: 0.4rem 0 1rem 0;">
                 <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.4rem;">
                     <span class="brand-pill pill-indigo">{spec[0]}</span>
                     <span class="brand-pill pill-success">{spec[1]}</span>
                     <span class="brand-pill pill-indigo">{spec[2]}</span>
                 </div>
-                <div style="font-size: 0.82rem; color: #475569;">{spec[3]}</div>
+                <div class="lenai-muted" style="font-size: 0.82rem;">{spec[3]}</div>
             </div>
             """, unsafe_allow_html=True)
 
@@ -3484,23 +3348,23 @@ def render_settings_section():
             other_adapters = [a for a in adapters if a.lower() not in accel_name.lower() and a.lower() not in accel_details.lower()]
             other_adapters_html = ""
             if other_adapters:
-                other_adapters_html = f'<div style="font-size: 0.82rem; color: #475569; margin-bottom: 0.45rem;"><b>Other Adapters:</b> {", ".join(other_adapters)}</div>'
+                other_adapters_html = f'<div class="lenai-muted" style="font-size: 0.82rem; margin-bottom: 0.45rem;"><b>Other Adapters:</b> {", ".join(other_adapters)}</div>'
 
             lb_prof = get_cached_load_profile()
             card_html = (
-                f'<div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.75rem; padding: 1.1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">'
-                f'<div style="font-weight: 700; font-size: 0.95rem; color: #0f172a; margin-bottom: 0.75rem; display: flex; align-items: center; justify-content: space-between;">'
+                f'<div class="lenai-card" style="border-radius: 0.75rem; padding: 1.1rem;">'
+                f'<div class="lenai-title" style="font-weight: 700; font-size: 0.95rem; margin-bottom: 0.75rem; display: flex; align-items: center; justify-content: space-between;">'
                 f'<span>⚡ {accel_name}</span>'
                 f'<span class="brand-pill pill-primary" style="font-size: 0.72rem; padding: 2px 8px;">{arch}</span>'
                 f'</div>'
-                f'<div style="font-size: 0.82rem; color: #334155; margin-bottom: 0.45rem;"><b>Platform:</b> {os_name}</div>'
-                f'<div style="font-size: 0.82rem; color: #334155; margin-bottom: 0.45rem;"><b>Compute Device:</b> {accel_details}</div>'
+                f'<div class="lenai-body" style="font-size: 0.82rem; margin-bottom: 0.45rem;"><b>Platform:</b> {os_name}</div>'
+                f'<div class="lenai-body" style="font-size: 0.82rem; margin-bottom: 0.45rem;"><b>Compute Device:</b> {accel_details}</div>'
                 f'{other_adapters_html}'
-                f'<div style="font-size: 0.82rem; color: #334155; margin-bottom: 0.45rem;"><b>Host RAM:</b> {mem.get("total_gb", 0)} GB Total ({mem.get("available_gb", 0)} GB Available)</div>'
-                f'<div style="font-size: 0.82rem; color: #334155; margin-bottom: 0.45rem;"><b>Engine Host:</b> <code>http://127.0.0.1:11434</code></div>'
-                f'<div style="font-size: 0.82rem; color: #0284c7; margin-bottom: 0.45rem;"><b>Load Balancer:</b> <span class="brand-pill pill-primary" style="font-size: 0.72rem; padding: 2px 7px;">{lb_prof["badge"]} Active</span> <span style="color: #64748b; font-size: 0.78rem;">({lb_prof["optimal_threads"]} Cores, Batch {lb_prof["prompt_batch_size"]})</span></div>'
-                f'<div style="font-size: 0.82rem; color: #059669; margin-bottom: 0.45rem;"><b>Safe Flash Attention:</b> <span class="brand-pill pill-success">Active & Protected</span></div>'
-                f'<div style="font-size: 0.78rem; color: #64748b; line-height: 1.45; margin-top: 0.6rem; padding-top: 0.5rem; border-top: 1px solid #f1f5f9;"><code>OLLAMA_FLASH_ATTENTION=false</code> prevents hybrid VRAM/RAM split buffer overruns across Windows, macOS, and Linux.</div>'
+                f'<div class="lenai-body" style="font-size: 0.82rem; margin-bottom: 0.45rem;"><b>Host RAM:</b> {mem.get("total_gb", 0)} GB Total ({mem.get("available_gb", 0)} GB Available)</div>'
+                f'<div class="lenai-body" style="font-size: 0.82rem; margin-bottom: 0.45rem;"><b>Engine Host:</b> <code class="lenai-code-badge">http://127.0.0.1:11434</code></div>'
+                f'<div style="font-size: 0.82rem; color: #0284c7; margin-bottom: 0.45rem;"><b>Load Balancer:</b> <span class="brand-pill pill-primary" style="font-size: 0.72rem; padding: 2px 7px;">{lb_prof["badge"]} Active</span> <span class="lenai-muted" style="font-size: 0.78rem;">({lb_prof["optimal_threads"]} Cores, Batch {lb_prof["prompt_batch_size"]})</span></div>'
+                f'<div style="font-size: 0.82rem; color: #10b981; margin-bottom: 0.45rem;"><b>Safe Flash Attention:</b> <span class="brand-pill pill-success">Active & Protected</span></div>'
+                f'<div class="lenai-muted" style="font-size: 0.78rem; line-height: 1.45; margin-top: 0.6rem; padding-top: 0.5rem; border-top: 1px solid var(--border-subtle);"><code class="lenai-code-badge">OLLAMA_FLASH_ATTENTION=false</code> prevents hybrid VRAM/RAM split buffer overruns across Windows, macOS, and Linux.</div>'
                 f'</div>'
             )
             st.markdown(card_html, unsafe_allow_html=True)
@@ -3793,12 +3657,12 @@ def render_account_management_section():
         ]
         for title, status_text, desc in rules:
             st.markdown(f"""
-            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #10b981; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem;">
+            <div class="lenai-subcard" style="border-left: 4px solid #10b981; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-weight: 700; color: #0f172a;">{title}</span>
-                    <span style="background: #10b98122; color: #059669; font-weight: 700; font-size: 0.75rem; padding: 2px 8px; border-radius: 6px;">{status_text} ✅</span>
+                    <span class="lenai-title" style="font-weight: 700;">{title}</span>
+                    <span class="brand-pill pill-success" style="font-weight: 700; font-size: 0.75rem; padding: 2px 8px; border-radius: 6px;">{status_text} ✅</span>
                 </div>
-                <div style="color: #64748b; font-size: 0.85rem; margin-top: 4px;">{desc}</div>
+                <div class="lenai-muted" style="font-size: 0.85rem; margin-top: 4px;">{desc}</div>
             </div>
             """, unsafe_allow_html=True)
 
@@ -3813,7 +3677,13 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
     chat_header_c1, chat_header_c_hist = st.columns([4.8, 1.5])
     with chat_header_c1:
         st.markdown(f"### 💬 {'📌 ' if is_active_pinned else ''}{active_title}")
-        st.caption(f"Session `{st.session_state['active_conv_id'][:8]}` • {len(st.session_state.messages)} msgs • Active: `{selected_model}`")
+        _last_auto_disp = st.session_state.get("last_auto_model")
+        _active_model_disp = (
+            f"{selected_model} • Last: `{_last_auto_disp}`"
+            if is_auto_model_selection(selected_model) and _last_auto_disp
+            else f"`{selected_model}`"
+        )
+        st.caption(f"Session `{st.session_state['active_conv_id'][:8]}` • {len(st.session_state.messages)} msgs • Active: {_active_model_disp}")
     with chat_header_c_hist:
         with st.popover(f"🕒 Recent Chats ({len(all_conversations)})", use_container_width=True):
             if st.button("➕ New Chat", key="header_new_chat_btn", type="primary", use_container_width=True):
@@ -3912,43 +3782,62 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
 
     # Display clean empty-state hero if no messages
     if not st.session_state.messages:
-        st.markdown("""
+        st.markdown(f"""
         <div style="text-align: center; padding: 1.6rem 1rem 1.1rem 1rem;">
             <div style="position: relative; display: inline-block; margin-bottom: 1rem;">
-                <img src="/app/static/ai_core_orb_sm.jpg" style="width: 82px; height: 82px; border-radius: 50%; box-shadow: 0 0 28px rgba(0, 242, 254, 0.48), 0 0 50px rgba(147, 51, 234, 0.30); border: 2px solid rgba(56, 189, 248, 0.45); object-fit: cover;">
+                <img src="/app/static/lenai_logo_sm.png" alt="LenAI Logo" style="width: 84px; height: 84px; border-radius: 50%; box-shadow: {theme_palette['hero_shadow']}; border: 1.5px solid rgba(248, 113, 113, 0.48); object-fit: cover;">
             </div>
-            <h2 style="font-weight: 800; color: #f8fafc; margin-bottom: 0.35rem; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.02em;">
-                ISOTOPE <span style="background: linear-gradient(135deg, #00f2fe 0%, #38bdf8 50%, #c084fc 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">READY</span>
+            <h2 class="lenai-title" style="font-weight: 800; margin-bottom: 0.35rem; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.02em;">
+                LenAI <span class="lenai-brand-grad">READY</span>
             </h2>
-            <p style="font-size: 0.88rem; color: #94a3b8; max-width: 520px; margin: 0 auto 1.3rem auto; line-height: 1.55;">
+            <p class="lenai-muted" style="font-size: 0.88rem; max-width: 520px; margin: 0 auto 1.3rem auto; line-height: 1.55;">
                 Local-first private workstation. Zero cloud telemetry. Connected to autonomous coding agents, live web search, and active memory sync.
             </p>
         </div>
         """, unsafe_allow_html=True)
 
-    # Render Conversation History
-    for idx, msg in enumerate(st.session_state.messages):
+    # Render Conversation History (window long threads UI for snappy reruns while keeping full context)
+    _msgs_all = st.session_state.messages
+    _hist_start_idx = 0
+    if len(_msgs_all) > 40:
+        show_earlier = st.checkbox(
+            f"📜 Show earlier messages ({len(_msgs_all) - 40} older hidden for fast chat rendering)",
+            value=False,
+            key=f"show_older_{st.session_state.get('active_conv_id', 'cur')}",
+        )
+        if not show_earlier:
+            _hist_start_idx = len(_msgs_all) - 40
+
+    for idx in range(_hist_start_idx, len(_msgs_all)):
+        msg = _msgs_all[idx]
         # Skip empty / blank assistant messages
-        if msg.get("role") == "assistant" and not (msg.get("content") or "").strip():
+        _msg_txt = str(msg.get("content") or "")
+        if msg.get("role") == "assistant" and not _msg_txt.strip():
             continue
         with st.chat_message(msg["role"]):
             if msg.get("images"):
                 cols_hist = st.columns(min(len(msg["images"]), 3))
                 for i, img_data in enumerate(msg["images"]):
                     cols_hist[i % len(cols_hist)].image(img_data, use_container_width=True)
-            if msg.get("role") == "assistant" and is_report_content(msg.get("content", "")):
-                render_executive_report_view(msg["content"], default_title=active_title, key_prefix=f"hist_rep_{idx}")
+            if msg.get("role") == "assistant" and is_report_content(_msg_txt):
+                render_executive_report_view(_msg_txt, default_title=active_title, key_prefix=f"hist_rep_{idx}")
             else:
-                st.markdown(msg["content"], unsafe_allow_html=True)
-            if msg.get("role") == "assistant":
+                st.markdown(_msg_txt, unsafe_allow_html=True)
+            if msg.get("role") == "assistant" and (
+                "kb_video_meta:" in _msg_txt
+                or "lenovo.com" in _msg_txt.lower()
+                or "youtu" in _msg_txt.lower()
+                or ".mp4" in _msg_txt.lower()
+                or "Redirected Video Stream" in _msg_txt
+            ):
                 _curr_conv_id = st.session_state.get("active_conv_id", "default")
                 _hist_vid_key = f"{_curr_conv_id}:{idx}"
                 _prev_user_prompt = ""
-                if idx > 0 and st.session_state.messages[idx - 1].get("role") == "user":
-                    _prev_user_prompt = str(st.session_state.messages[idx - 1].get("content") or "")
+                if idx > 0 and _msgs_all[idx - 1].get("role") == "user":
+                    _prev_user_prompt = str(_msgs_all[idx - 1].get("content") or "")
                 _hist_video_bundle = (
                     (st.session_state.get("msg_video_bundles") or {}).get(_hist_vid_key)
-                    or _extract_kb_video_meta_from_text(msg.get("content", ""), user_prompt=_prev_user_prompt)
+                    or _extract_kb_video_meta_from_text(_msg_txt, user_prompt=_prev_user_prompt)
                 )
                 if _hist_video_bundle:
                     _should_autoplay = (st.session_state.get("autoplay_video_key") == _hist_vid_key)
@@ -3959,6 +3848,11 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                         key_prefix=f"chat_vid_{_curr_conv_id}_{idx}",
                         autoplay=_should_autoplay,
                     )
+            if msg.get("role") == "assistant":
+                _hist_route_key = f"{st.session_state.get('active_conv_id', 'default')}:{idx}"
+                _hist_route = (st.session_state.get("msg_route_meta") or {}).get(_hist_route_key)
+                if _hist_route:
+                    st.caption(f"🤖 Auto-selected: {_hist_route}")
 
     # Dockable Chatbox Model Selector Container (Auto-docked directly inside st.chat_input via JS)
     def on_chat_model_change():
@@ -3968,23 +3862,23 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
             st.session_state["selected_model_val"] = new_m
             st.session_state["settings_model_select"] = new_m
 
-    cur_idx = model_names.index(selected_model) if selected_model in model_names else 0
+    cur_idx = selectable_models.index(selected_model) if selected_model in selectable_models else 0
     with st.container(key="chat_model_dock"):
         st.selectbox(
             "Active Model",
-            options=model_names,
+            options=selectable_models,
             index=cur_idx,
             key="chat_model_selector",
             on_change=on_chat_model_change,
             label_visibility="collapsed",
-            help="Switch active AI model directly at the chatbox"
+            help="Auto-select best local model via local LLM query analysis, or switch manually"
         )
     inject_chatbox_model_dock()
 
     # Chat Input Box (Native attachment support for uploading up to 5 files)
     default_prompt = st.session_state.pop("prompt_input", "")
     chat_submission = st.chat_input(
-        "Ask anything, enter an MTM (e.g. 83J2003NIN) for automatic PSREF specs, /tips, /search, /report, /code, /pull...",
+        "Ask anything, enter an MTM (e.g. 83J2003NIN) for PSREF specs, /prv, /tips, /search, /report, /code, /pull...",
         accept_file="multiple",
         key="main_chat_input"
     )
@@ -4036,7 +3930,7 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
 
         # Check if conversation needs an automatic descriptive title (like ChatGPT / Gemini)
         if active_title in ["New Chat", "New Conversation"] and not st.session_state.messages:
-            auto_title = prompt_to_use.replace("/image", "").replace("/report", "").replace("/code", "").replace("/pull", "").strip()[:32]
+            auto_title = prompt_to_use.replace("/image", "").replace("/report", "").replace("/code", "").replace("/pull", "").replace("/prv", "").replace("/tips", "").replace("/psref", "").strip()[:32]
             if auto_title:
                 update_conversation_title(st.session_state["active_conv_id"], auto_title)
 
@@ -4062,7 +3956,7 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
         with st.chat_message("assistant"):
             # Notice if user types deprecated /image command
             if prompt_to_use.strip().startswith("/image"):
-                response_text = "ℹ️ **Image generation has been removed.** Isotope is focused on conversational Chat, Autonomous Coding (`/code`), Executive Reports (`/report`), and Live Web Search (`/search`)."
+                response_text = "ℹ️ **Image generation has been removed.** LenAI is focused on conversational Chat, Autonomous Coding (`/code`), Executive Reports (`/report`), and Live Web Search (`/search`)."
                 st.info(response_text)
                 save_chat_message(st.session_state["active_conv_id"], "assistant", response_text)
                 st.session_state.messages.append({"role": "assistant", "content": response_text})
@@ -4086,8 +3980,15 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                     EXECUTIVE_SYSTEM_PROMPT, build_executive_report_prompt, style_report_markdown
                 )
 
+                _rep_route = _resolve_turn_model(
+                    prompt_to_use,
+                    has_documents=bool(rep_attached_ctx),
+                    status_slot=status_box,
+                )
+                _rep_model = _rep_route["model"]
+
                 status_box.markdown(
-                    render_thinking_badge("processing", f"Synthesizing customer-ready executive report with {selected_model}..."),
+                    render_thinking_badge("processing", f"Synthesizing customer-ready executive report with {_rep_model}..."),
                     unsafe_allow_html=True
                 )
 
@@ -4100,7 +4001,7 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
 
                 try:
                     response = run_async(ollama_service.generate(
-                        model=selected_model,
+                        model=_rep_model,
                         prompt=exec_prompt,
                         system=EXECUTIVE_SYSTEM_PROMPT,
                         temperature=0.3,
@@ -4110,13 +4011,17 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                     rep_text = rep_text.strip()
                     status_box.empty()
                     render_executive_report_view(rep_text, default_title=report_title, key_prefix="live_rep")
+                    if _rep_route["auto_selected"]:
+                        _rep_msg_key = f"{st.session_state['active_conv_id']}:{len(st.session_state.messages)}"
+                        st.session_state.setdefault("msg_route_meta", {})[_rep_msg_key] = _rep_route["reason"]
+                        st.caption(f"🤖 Auto-selected: {_rep_route['reason']}")
                     save_chat_message(st.session_state["active_conv_id"], "assistant", rep_text)
                     st.session_state.messages.append({"role": "assistant", "content": rep_text})
                     audit_service.record_event(
                         username=curr_uname,
                         user_role=user_role,
                         event_type="report",
-                        model_used=selected_model,
+                        model_used=_rep_model,
                         conversation_id=st.session_state["active_conv_id"],
                         tokens_est=estimate_tokens(prompt_to_use) + estimate_tokens(rep_text),
                         duration_ms=int((time.perf_counter() - t_action_start) * 1000),
@@ -4124,7 +4029,7 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                     )
                 except Exception as e:
                     status_box.empty()
-                    err_msg = f"⚠️ Could not generate report with `{selected_model}`: {str(e)}"
+                    err_msg = f"⚠️ Could not generate report with `{_rep_model}`: {str(e)}"
                     st.error(err_msg)
                     save_chat_message(st.session_state["active_conv_id"], "assistant", err_msg)
                     st.session_state.messages.append({"role": "assistant", "content": err_msg})
@@ -4132,7 +4037,7 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                         username=curr_uname,
                         user_role=user_role,
                         event_type="report",
-                        model_used=selected_model,
+                        model_used=_rep_model,
                         conversation_id=st.session_state["active_conv_id"],
                         duration_ms=int((time.perf_counter() - t_action_start) * 1000),
                         status="error",
@@ -4153,16 +4058,18 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                     workspace_path=str(current_user.get("workspace_path", settings.workspace_root))
                 ))
                 coding_prompt = f"You are an expert autonomous software engineer. The user requested:\n{code_task}\n\nProvide an execution plan and code implementation."
-                
+                _code_route = _resolve_turn_model(prompt_to_use, status_slot=status_box)
+                _code_model = _code_route["model"]
+
                 status_box.markdown(
-                    render_thinking_badge("processing", f"Drafting syntax-safe unified diff with {selected_model}..."),
+                    render_thinking_badge("processing", f"Drafting syntax-safe unified diff with {_code_model}..."),
                     unsafe_allow_html=True
                 )
 
                 plan_parts = []
                 async def stream_coding_plan():
                     async for chunk in ollama_service.chat_stream(
-                        model=selected_model,
+                        model=_code_model,
                         messages=[{"role": "user", "content": coding_prompt}],
                         temperature=0.2
                     ):
@@ -4173,13 +4080,17 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                 out = f"### 💻 Coding Agent Plan (Task `{task_res.id[:8]}`)\n\n**Objective:** {code_task}\n\n{plan_response}"
                 status_box.empty()
                 st.markdown(out)
+                if _code_route["auto_selected"]:
+                    _code_msg_key = f"{st.session_state['active_conv_id']}:{len(st.session_state.messages)}"
+                    st.session_state.setdefault("msg_route_meta", {})[_code_msg_key] = _code_route["reason"]
+                    st.caption(f"🤖 Auto-selected: {_code_route['reason']}")
                 save_chat_message(st.session_state["active_conv_id"], "assistant", out)
                 st.session_state.messages.append({"role": "assistant", "content": out})
                 audit_service.record_event(
                     username=curr_uname,
                     user_role=user_role,
                     event_type="code",
-                    model_used=selected_model,
+                    model_used=_code_model,
                     conversation_id=st.session_state["active_conv_id"],
                     tokens_est=estimate_tokens(prompt_to_use) + estimate_tokens(plan_response),
                     duration_ms=int((time.perf_counter() - t_action_start) * 1000),
@@ -4344,6 +4255,98 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                     details=f"PSREF {psref_direct.get('lookup_type', '').upper()}: {psref_direct['code']}",
                 )
 
+            # Direct Part Removal Video command (/prv <model | MT | MTM | HT ID> [part])
+            elif (prv_cmd := parse_prv_command(prompt_to_use)) is not None:
+                prv_q = prv_cmd["query"]
+                if not prv_q:
+                    out_msg = (
+                        "### 🎬 Part Removal Video Search (`/prv`)\n\n"
+                        "Enter a **Model Name**, **Machine Type (MT)**, **10-char MTM**, or **HT Solution ID**, optionally followed by a component name:\n"
+                        "- `/prv ThinkPad T14 Gen 4`\n"
+                        "- `/prv ThinkPad X1 Carbon Gen 12 battery`\n"
+                        "- `/prv 83HX00A5IN`\n"
+                        "- `/prv 21CB keyboard`\n\n"
+                        "You can also open **🎬 Part Removal Videos** from the left sidebar to browse and filter visually."
+                    )
+                    st.markdown(out_msg)
+                    save_chat_message(st.session_state["active_conv_id"], "assistant", out_msg)
+                    st.session_state.messages.append({"role": "assistant", "content": out_msg})
+                else:
+                    status_box = st.empty()
+                    status_box.markdown(
+                        render_thinking_badge("analysing", f"Searching Part Removal Videos for '{prv_q[:45]}' ..."),
+                        unsafe_allow_html=True,
+                    )
+                    _kb_svc = _ensure_kb_video_resolver()
+                    use_live = bool(st.session_state.get("enable_web_search_val", True))
+                    prv_matches = _kb_svc.search_part_removal_videos(
+                        prv_q,
+                        limit=6,
+                        min_score=15.0,
+                        psref_lookup_fn=psref_service.lookup_sync if use_live else None,
+                        part_hint=prv_cmd["part_hint"],
+                    )
+                    prv_bundle = _resolve_chat_kb_videos(prv_q, prv_matches, require_video_intent=False) if prv_matches else None
+
+                    if prv_matches:
+                        top_m = prv_matches[0]
+                        exact_lbl = f"✅ {top_m.get('match_reason', 'Exact Match')}" if top_m.get("exact_match") else f"🔎 {top_m.get('match_reason', 'Closest Match')} *(exact sub-model not listed in workbook)*"
+                        lines_prv = [
+                            f"### 🎬 Part Removal Video: **{top_m.get('model_names') or top_m.get('title')}**",
+                            f"- **Match:** {exact_lbl}" + (f" • **MT:** `{top_m['machine_types']}`" if top_m.get("machine_types") else "") + (f" • **ID:** `{top_m['issue_code']}`" if top_m.get("issue_code") else ""),
+                        ]
+                        if prv_bundle and prv_bundle.get("recommended_video"):
+                            rec_v = prv_bundle["recommended_video"]
+                            lines_prv.append(
+                                f"- **Matched Video:** **{rec_v.get('title', 'Video')}** "
+                                f"([▶ Direct Video]({rec_v.get('url', '')}) • [Support Page]({prv_bundle.get('resolved_url', '')}))"
+                            )
+                            if prv_bundle.get("videos"):
+                                avail = ", ".join(v.get("title", "") for v in prv_bundle["videos"][:12] if v.get("title"))
+                                if len(prv_bundle["videos"]) > 12:
+                                    avail += f" (+{len(prv_bundle['videos']) - 12} more)"
+                                lines_prv.append(f"- **All Component Videos ({len(prv_bundle['videos'])}):** {avail}")
+                        elif top_m.get("links"):
+                            disp_u = _rewrite_support_url_for_display(top_m["links"][0]["url"])
+                            lines_prv.append(f"- **Support Guide Link:** [{top_m.get('issue_code') or 'Open Video Guide'}]({disp_u})")
+                        if len(prv_matches) > 1:
+                            alt_bits = []
+                            for am in prv_matches[1:4]:
+                                alt_u = _rewrite_support_url_for_display(am["links"][0]["url"]) if am.get("links") else ""
+                                mt_hint = f" (`{am['machine_types'][:24]}`)" if am.get("machine_types") else ""
+                                if alt_u:
+                                    alt_bits.append(f"[{am.get('model_names', 'Model')}]({alt_u}){mt_hint}")
+                                else:
+                                    alt_bits.append(f"{am.get('model_names', 'Model')}{mt_hint}")
+                            lines_prv.append("- **Other Close Matches:** " + " • ".join(alt_bits))
+                        lines_prv.append(_build_kb_citations_markdown([], video_bundle=prv_bundle).lstrip("\n"))
+                        out_msg = "\n".join(x for x in lines_prv if x)
+                        _vid_meta_comment = _build_kb_video_metadata_comment(prv_bundle)
+                        if _vid_meta_comment:
+                            out_msg += _vid_meta_comment
+                    else:
+                        out_msg = f"⚠️ No Part Removal Video entry matched `{prv_q}`. Open **🎬 Part Removal Videos** in the sidebar to browse or try a shorter model name / 4-char Machine Type."
+
+                    status_box.markdown(out_msg, unsafe_allow_html=True)
+                    if prv_bundle:
+                        _new_msg_key = f"{st.session_state['active_conv_id']}:{len(st.session_state.messages)}"
+                        st.session_state.setdefault("msg_video_bundles", {})[_new_msg_key] = prv_bundle
+                        if prv_bundle.get("videos"):
+                            st.session_state["autoplay_video_key"] = _new_msg_key
+                    save_chat_message(st.session_state["active_conv_id"], "assistant", out_msg)
+                    st.session_state.messages.append({"role": "assistant", "content": out_msg})
+                    audit_service.record_event(
+                        username=curr_uname,
+                        user_role=user_role,
+                        event_type="prv",
+                        model_used="prv-direct",
+                        conversation_id=st.session_state["active_conv_id"],
+                        tokens_est=estimate_tokens(prompt_to_use) + estimate_tokens(out_msg),
+                        duration_ms=int((time.perf_counter() - t_action_start) * 1000),
+                        status="success" if prv_matches else "miss",
+                        details=f"/prv: {prv_q[:70]} ({len(prv_matches)} hits)",
+                    )
+
             # Standard Chat Inference
             else:
                 # 1. Build context with Active Memories from ChatGPT, Claude, Cursor, etc.
@@ -4414,11 +4417,11 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                     )
                     try:
                         if wants_video and not wants_tips:
-                            kb_matches = _kb_svc.search(
+                            kb_matches = _kb_svc.search_part_removal_videos(
                                 kb_query_target,
                                 limit=6,
-                                source_type="video_guide",
-                                min_score=10.0,
+                                min_score=12.0,
+                                psref_lookup_fn=psref_service.lookup_sync if st.session_state.get("enable_web_search_val", True) else None,
                             )
                             kb_video_bundle = _resolve_chat_kb_videos(
                                 kb_query_target,
@@ -4451,7 +4454,7 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                             else:
                                 kb_matches = [
                                     m for m in raw_kb_matches
-                                    if m.get("source_type") != "video_guide"
+                                    if not _is_video_only_kb_entry(m)
                                 ][:6]
                                 kb_video_bundle = None
 
@@ -4471,8 +4474,34 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                         kb_matches = []
                         kb_video_bundle = None
 
-                # Internal Lenovo SOPs & Policies lookup (strictly when user asks an SOP/process/policy or /sop)
+                # Internal Lenovo SOPs & Policies lookup + Smart Local-LLM Model Auto-Selection
                 sop_intent = sop_policy_service.detect_chat_sop_intent(clean_prompt)
+                _chat_route = _resolve_turn_model(
+                    clean_prompt,
+                    has_images=bool(raw_images_b64),
+                    has_documents=bool(attached_docs_context),
+                    grounded_hints={
+                        "show_sop": bool(sop_intent.get("show_sop")),
+                        "show_tips": wants_tips,
+                        "show_video": wants_video,
+                        "has_psref": bool(psref_res and psref_res.get("found")),
+                    },
+                    status_slot=response_placeholder,
+                )
+                turn_model = _chat_route["model"]
+                _llm_ana = _chat_route.get("analysis") or {}
+                if (
+                    not sop_intent.get("show_sop")
+                    and _chat_route.get("used_llm")
+                    and _llm_ana.get("needs_sop")
+                    and _llm_ana.get("task_category") == "lenovo_support"
+                    and not explicit_kb
+                    and not wants_tips
+                    and not wants_video
+                    and not clean_prompt.lower().startswith(("/tips", "/kb", "/psref", "/prv", "/search", "/code"))
+                ):
+                    sop_intent = {"show_sop": True, "explicit": False, "query": clean_prompt}
+
                 sop_matches: List[Dict[str, Any]] = []
                 sop_citations_md = ""
                 sop_image_items: List[Tuple[str, str]] = []
@@ -4570,16 +4599,20 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
 
                 try:
                     # Phase 2: Thinking animation
+                    _think_lbl = (
+                        f"Auto-selected {turn_model} ({_chat_route['reason'].split(' -> ')[0]}) • Thinking..."
+                        if _chat_route["auto_selected"]
+                        else f"Thinking ({turn_model})..."
+                    )
                     response_placeholder.markdown(
-                        render_thinking_badge("thinking", f"Thinking ({selected_model})..."),
+                        render_thinking_badge("thinking", _think_lbl),
                         unsafe_allow_html=True
                     )
 
                     thinking_parts = []
                     full_response_parts = []
 
-                    # Phase 3: Token streaming from Ollama with real-time reasoning animation
-                    # Uses a thread-safe Queue so all UI placeholder updates occur strictly on the main thread
+                    # Phase 3: Token streaming from Ollama dispatched onto shared persistent background event loop
                     stream_q = queue.Queue()
                     stream_done = object()
                     stream_err = []
@@ -4587,7 +4620,7 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                     async def _stream_producer():
                         try:
                             async for event in ollama_service.chat_stream_detailed(
-                                model=selected_model,
+                                model=turn_model,
                                 messages=ollama_messages,
                                 temperature=temperature,
                                 context_length=context_tokens
@@ -4598,33 +4631,32 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                         finally:
                             stream_q.put(stream_done)
 
-                    producer_thread = threading.Thread(
-                        target=lambda: asyncio.run(_stream_producer()),
-                        daemon=True
-                    )
-                    producer_thread.start()
+                    stream_future = asyncio.run_coroutine_threadsafe(_stream_producer(), _get_shared_async_loop())
 
                     last_ui_flush = 0.0
-                    ui_flush_interval = 0.06  # Throttle UI markdown renders to ~16 FPS to avoid WebSocket/React saturation
                     dirty_phase = None
+
+                    def _flush_interval_for_len(chars_len: int) -> float:
+                        return 0.14 if chars_len > 1800 else 0.08
 
                     while True:
                         try:
                             ev = stream_q.get(timeout=0.03)
                         except queue.Empty:
                             now_ts = time.perf_counter()
-                            if dirty_phase and (now_ts - last_ui_flush) >= ui_flush_interval:
+                            cur_len = sum(len(p) for p in full_response_parts)
+                            if dirty_phase and (now_ts - last_ui_flush) >= _flush_interval_for_len(cur_len):
                                 if dirty_phase == "content" and full_response_parts:
                                     response_placeholder.markdown("".join(full_response_parts) + "▌")
                                 elif dirty_phase == "thinking" and thinking_parts:
                                     recent_th = "".join(thinking_parts)[-90:].replace("\n", " ").strip()
                                     response_placeholder.markdown(
-                                        render_thinking_badge("thinking", f"Reasoning ({selected_model}): {recent_th}..."),
+                                        render_thinking_badge("thinking", f"Reasoning ({turn_model}): {recent_th}..."),
                                         unsafe_allow_html=True
                                     )
                                 last_ui_flush = now_ts
                                 dirty_phase = None
-                            if not producer_thread.is_alive() and stream_q.empty():
+                            if stream_future.done() and stream_q.empty():
                                 break
                             continue
 
@@ -4659,19 +4691,23 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                         now_ts = time.perf_counter()
                         if ev is stream_done:
                             break
-                        if dirty_phase and (now_ts - last_ui_flush) >= ui_flush_interval:
+                        cur_len = sum(len(p) for p in full_response_parts)
+                        if dirty_phase and (now_ts - last_ui_flush) >= _flush_interval_for_len(cur_len):
                             if dirty_phase == "content" and full_response_parts:
                                 response_placeholder.markdown("".join(full_response_parts) + "▌")
                             elif dirty_phase == "thinking" and thinking_parts:
                                 recent_th = "".join(thinking_parts)[-90:].replace("\n", " ").strip()
                                 response_placeholder.markdown(
-                                    render_thinking_badge("thinking", f"Reasoning ({selected_model}): {recent_th}..."),
+                                    render_thinking_badge("thinking", f"Reasoning ({turn_model}): {recent_th}..."),
                                     unsafe_allow_html=True
                                 )
                             last_ui_flush = now_ts
                             dirty_phase = None
 
-                    producer_thread.join(timeout=2.0)
+                    try:
+                        stream_future.result(timeout=2.0)
+                    except Exception:
+                        pass
                     if stream_err:
                         raise stream_err[0]
 
@@ -4722,11 +4758,14 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                         for k_i, (k_uri, k_cap) in enumerate(assistant_img_items):
                             cols_kb_img[k_i % len(cols_kb_img)].image(k_uri, caption=k_cap, use_container_width=True)
 
+                    _new_msg_key = f"{st.session_state['active_conv_id']}:{len(st.session_state.messages)}"
                     if kb_video_bundle:
-                        _new_msg_key = f"{st.session_state['active_conv_id']}:{len(st.session_state.messages)}"
                         st.session_state.setdefault("msg_video_bundles", {})[_new_msg_key] = kb_video_bundle
                         if kb_video_bundle.get("videos"):
                             st.session_state["autoplay_video_key"] = _new_msg_key
+                    if _chat_route["auto_selected"]:
+                        st.session_state.setdefault("msg_route_meta", {})[_new_msg_key] = _chat_route["reason"]
+                        st.caption(f"🤖 Auto-selected: {_chat_route['reason']}")
 
                     save_chat_message(st.session_state["active_conv_id"], "assistant", full_response, assistant_images)
                     st.session_state.messages.append({"role": "assistant", "content": full_response, "images": assistant_images})
@@ -4756,7 +4795,7 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                         username=curr_uname,
                         user_role=user_role,
                         event_type=_ev_kind,
-                        model_used=selected_model,
+                        model_used=turn_model,
                         conversation_id=st.session_state["active_conv_id"],
                         tokens_est=estimate_tokens(prompt_to_use) + estimate_tokens("".join(thinking_parts)) + estimate_tokens(full_response),
                         duration_ms=int((time.perf_counter() - t_action_start) * 1000),
@@ -4840,14 +4879,14 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
 
                         if any(term in err_msg for term in ["0xc0000409", "CUDA error", "shared object initialization", "buffer in this application"]):
                             err_text = (
-                                f"⚠️ **GPU Memory Overrun / CUDA Crash**: Model `{selected_model}` is too large to fit entirely in available VRAM, causing a split GPU/CPU memory crash.\n\n"
+                                f"⚠️ **GPU Memory Overrun / CUDA Crash**: Model `{turn_model}` is too large to fit entirely in available VRAM, causing a split GPU/CPU memory crash.\n\n"
                                 f"**Recommended Solutions:**\n"
                                 f"- **Select a lighter model**: Switch to `gemma4:12b` or `llama3.2` using the model switcher above or in the Settings tab.\n"
                                 f"- **Reduce Context Length**: Set **Context Length** in the Settings tab to `2048` or `4096` tokens.\n"
                                 f"- **Safe Flash Attention**: Ollama has been reconfigured with `OLLAMA_FLASH_ATTENTION=false` to prevent CUDA memory crashes."
                             )
                         else:
-                            err_text = f"⚠️ Inference failed: {err_msg}\n\nEnsure Ollama is running on http://127.0.0.1:11434 with model `{selected_model}` installed."
+                            err_text = f"⚠️ Inference failed: {err_msg}\n\nEnsure Ollama is running on http://127.0.0.1:11434 with model `{turn_model}` installed."
                         response_placeholder.error(err_text)
                         save_chat_message(st.session_state["active_conv_id"], "assistant", err_text)
                         st.session_state.messages.append({"role": "assistant", "content": err_text})
@@ -4855,7 +4894,7 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
                             username=curr_uname,
                             user_role=user_role,
                             event_type="search" if search_query_target else ("tips" if explicit_kb else "chat"),
-                            model_used=selected_model,
+                            model_used=turn_model,
                             conversation_id=st.session_state["active_conv_id"],
                             duration_ms=int((time.perf_counter() - t_action_start) * 1000),
                             status="error",
@@ -4865,8 +4904,14 @@ if selected_page in ["💬 Chat", "💬 All-in-One Studio", "Chat", "All-in-One 
         st.rerun()
 
 
+elif selected_page == "🎬 Part Removal Videos":
+    render_part_removal_video_explorer()
+
 elif selected_page == "📚 Lenovo Tips & Issues":
     render_lenovo_kb_explorer()
+
+elif selected_page == "📜 SOPs & Policies":
+    render_sop_policies_explorer()
 
 elif selected_page == "👥 Account Management":
     render_account_management_section()
@@ -4946,15 +4991,17 @@ elif selected_page == "💻 Autonomous Coding Agent":
             )
             task = run_async(coding_agent_service.create_task(task_description=agent_instruction, workspace_path=str(user_ws_path)))
             coding_prompt = f"Analyze the codebase instruction and output a clean unified diff:\nInstruction: {agent_instruction}"
-            
+            _agent_route = _resolve_turn_model(f"/code {agent_instruction}", status_slot=status_box)
+            _agent_model = _agent_route["model"]
+
             status_box.markdown(
-                render_thinking_badge("processing", f"Generating unified diff with {selected_model}..."),
+                render_thinking_badge("processing", f"Generating unified diff with {_agent_model}..."),
                 unsafe_allow_html=True
             )
             diff_parts = []
             async def stream_diff():
                 async for chunk in ollama_service.chat_stream(
-                    model=selected_model,
+                    model=_agent_model,
                     messages=[{"role": "user", "content": coding_prompt}],
                     temperature=0.2
                 ):
@@ -4966,12 +5013,14 @@ elif selected_page == "💻 Autonomous Coding Agent":
                 username=curr_uname,
                 user_role=user_role,
                 event_type="code",
-                model_used=selected_model,
+                model_used=_agent_model,
                 tokens_est=estimate_tokens(agent_instruction) + estimate_tokens(diff_content),
                 duration_ms=int((time.perf_counter() - t_code_start) * 1000),
                 details=f"Agent diff: {agent_instruction[:60]}",
             )
             status_box.empty()
+            if _agent_route["auto_selected"]:
+                st.caption(f"🤖 Auto-selected: {_agent_route['reason']}")
             st.markdown(f"**Task ID:** `{task.id[:8]}`")
             st.markdown("**Proposed Changes:**")
             st.code(diff_content, language="diff")
@@ -5031,25 +5080,29 @@ elif selected_page == "👁️ Vision Multimodal":
             t_vis_start = time.perf_counter()
             b64_img = base64.b64encode(vision_file.getvalue()).decode("utf-8")
             status_box = st.empty()
+            _vis_route = _resolve_turn_model(v_query, has_images=True, status_slot=status_box)
+            _vis_model = _vis_route["model"]
             status_box.markdown(
-                render_thinking_badge("analysing", f"Analysing image features & context with {selected_model}..."),
+                render_thinking_badge("analysing", f"Analysing image features & context with {_vis_model}..."),
                 unsafe_allow_html=True
             )
             try:
                 res = run_async(ollama_service.generate(
-                    model=selected_model,
+                    model=_vis_model,
                     prompt=v_query,
                     images=[b64_img]
                 ))
                 status_box.empty()
                 st.markdown("### 📋 Analysis Result")
+                if _vis_route["auto_selected"]:
+                    st.caption(f"🤖 Auto-selected: {_vis_route['reason']}")
                 rep_text = getattr(res, "response", None) or (res.get("response") if isinstance(res, dict) else str(res))
                 st.markdown(rep_text)
                 audit_service.record_event(
                     username=curr_uname,
                     user_role=user_role,
                     event_type="vision",
-                    model_used=selected_model,
+                    model_used=_vis_model,
                     tokens_est=estimate_tokens(v_query) + estimate_tokens(rep_text),
                     duration_ms=int((time.perf_counter() - t_vis_start) * 1000),
                     details=f"Vision analysis ({vision_file.name})",
@@ -5061,7 +5114,7 @@ elif selected_page == "👁️ Vision Multimodal":
                     username=curr_uname,
                     user_role=user_role,
                     event_type="vision",
-                    model_used=selected_model,
+                    model_used=_vis_model,
                     duration_ms=int((time.perf_counter() - t_vis_start) * 1000),
                     status="error",
                     details=str(e)[:180],

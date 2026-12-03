@@ -160,7 +160,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, mod
               <SettingsIcon size={20} />
             </div>
             <div>
-              <h2 className="text-base font-bold text-main">Isotope Settings & Data Management</h2>
+              <h2 className="text-base font-bold text-main">LenAI Settings & Data Management</h2>
               <p className="text-xs text-muted">
                 Configure local service endpoints, security boundaries, persistent memories, and database snapshots.
               </p>
@@ -175,23 +175,53 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, mod
           )}
         </div>
 
-        {/* Theme Appearance Display */}
+        {/* Theme Appearance Switcher */}
         <div className="card p-5 flex flex-col gap-3">
           <div className="flex items-center justify-between border-b pb-2.5">
             <span className="text-xs font-bold text-main uppercase tracking-wider">
-              Interface Appearance
+              Interface Appearance & Dynamic Background
             </span>
-            <span className="badge badge-success text-2xs font-semibold">Light Mode Active</span>
+            <span className="badge badge-accent text-2xs font-semibold">
+              {theme === 'dark' ? '🌙 Dark Mode Active' : '☀️ Light Mode Active'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-3 p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/50 max-w-md">
-            <div className="w-9 h-9 rounded-lg bg-white border border-indigo-100 flex items-center justify-center text-amber-500 shadow-xs">
-              <Sun size={18} />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xs font-bold text-slate-900">Professional Light Workstation</span>
-              <span className="text-2xs text-slate-600">Standardized on high-legibility crisp light mode for optimal focus and comfort.</span>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              className={`flex items-center gap-3 p-3.5 rounded-xl border text-left transition cursor-pointer ${
+                theme === 'dark'
+                  ? 'border-indigo-500 bg-indigo-500/10 shadow-xs'
+                  : 'border-slate-200 hover:border-indigo-300'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-sky-400 shadow-xs">
+                <Moon size={18} />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-xs font-bold text-main">Dark Neural Mode</span>
+                <span className="text-2xs text-muted">Deep obsidian glass surface with dark neural mesh background.</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              className={`flex items-center gap-3 p-3.5 rounded-xl border text-left transition cursor-pointer ${
+                theme === 'light'
+                  ? 'border-indigo-500 bg-indigo-50/70 shadow-xs'
+                  : 'border-slate-200 hover:border-indigo-300'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-amber-500 shadow-xs">
+                <Sun size={18} />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-xs font-bold text-main">Light Workstation Mode</span>
+                <span className="text-2xs text-muted">Crisp alabaster surface with light neural frost background.</span>
+              </div>
+            </button>
           </div>
         </div>
 

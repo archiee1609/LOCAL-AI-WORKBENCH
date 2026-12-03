@@ -150,6 +150,15 @@ def test_psref_query_normalization_and_intent_gating():
     any_mtm_check = detect_psref_intent("check 83J2003NIN")
     assert any_mtm_check is not None and any_mtm_check["code"] == "83J2003NIN"
 
+    # Pasted customer email review containing an MTM keeps silent PSREF grounding (wants_specs=False)
+    pasted_mail_mtm = detect_psref_intent(
+        "go though the customer's mail\n\n"
+        "\"Product: IdeaPad Gaming 3 16IAH7 (MTM: 82SA00B2IN)\nPlease check battery and display overheating.\""
+    )
+    assert pasted_mail_mtm is not None
+    assert pasted_mail_mtm["code"] == "82SA00B2IN"
+    assert pasted_mail_mtm["wants_specs"] is False
+
     # Non-spec requests with only 4-char MT or non-MT tech tokens must NOT trigger PSREF
     assert detect_psref_intent("draft an email to customer about 83J2 issue") is None
     assert detect_psref_intent("show known tips for 83J2") is None

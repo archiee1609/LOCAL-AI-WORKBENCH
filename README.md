@@ -1,4 +1,8 @@
-# ISOTOPE - AI COMPANION
+<p align="left">
+  <img src="Logo.png" alt="LenAI Logo" width="88" />
+</p>
+
+# LenAI – Your Intelligence. Your Way
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-brightgreen.svg)]()
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
@@ -6,7 +10,7 @@
 [![Streamlit](https://img.shields.io/badge/Frontend-Streamlit-FF4B4B.svg)](https://streamlit.io/)
 [![Ollama](https://img.shields.io/badge/Ollama-Local%20LLM-black.svg)](https://ollama.com/)
 
-**Isotope - AI Companion** (`LOCAL-AI-WORKBENCH`) is a local-first AI workspace built with **Ollama**, **FastAPI**, and **Streamlit** across **Windows**, **macOS**, and **Linux**.
+**LenAI – Your Intelligence. Your Way** (`LOCAL-AI-WORKBENCH`) is a local-first AI workspace built with **Ollama**, **FastAPI**, and **Streamlit** across **Windows**, **macOS**, and **Linux**.
 
 ---
 
@@ -56,7 +60,7 @@ chmod +x scripts/*.sh
 ./scripts/install.sh
 ```
 
-### Launching Isotope
+### Launching LenAI
 
 #### Streamlit Studio (Recommended — `http://127.0.0.1:8501`)
 * **Windows**: Run `start_streamlit.bat`, `.\scripts\start_streamlit.ps1`, or:

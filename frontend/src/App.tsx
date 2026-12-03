@@ -21,12 +21,31 @@ export const App: React.FC = () => {
   const [comfyOnline, setComfyOnline] = useState<boolean>(false);
   const [workspacePath, setWorkspacePath] = useState<string>('');
   const [isModelManagerOpen, setIsModelManagerOpen] = useState<boolean>(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('lenai_theme');
+      if (saved === 'dark' || saved === 'light') {
+        return saved;
+      }
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        return 'dark';
+      }
+    }
+    return 'dark';
+  });
 
-  // Enforce light mode strictly across HTML body
+  // Synchronize dual Light/Dark classes and persisted preference
   useEffect(() => {
-    document.body.classList.add('light');
-    document.documentElement.classList.add('light');
-  }, []);
+    document.body.classList.remove('light', 'dark');
+    document.documentElement.classList.remove('light', 'dark');
+    document.body.classList.add(theme);
+    document.documentElement.classList.add(theme);
+    try {
+      window.localStorage.setItem('lenai_theme', theme);
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [theme]);
 
   // Model refresh callback
   const refreshModels = async () => {
@@ -64,7 +83,7 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-canvas text-main font-sans">
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-dynamic-canvas text-main font-sans">
       {/* Top Workstation Navigation Bar (replaces sidebar) */}
       <Header
         activeTab={activeTab}
@@ -75,11 +94,13 @@ export const App: React.FC = () => {
         ollamaOnline={ollamaOnline}
         comfyOnline={comfyOnline}
         workspacePath={workspacePath}
+        theme={theme}
+        setTheme={setTheme}
         onOpenModelManager={() => setIsModelManagerOpen(true)}
       />
 
       {/* Main Workspace Surface */}
-      <main className="flex-1 overflow-hidden relative flex flex-col min-w-0 bg-canvas">
+      <main className="flex-1 overflow-hidden relative flex flex-col min-w-0 bg-transparent">
         {activeTab === 'power' && (
           <PowerChatPage
             selectedModel={selectedModel}
@@ -109,8 +130,8 @@ export const App: React.FC = () => {
         {activeTab === 'diagnostics' && <DiagnosticsPage />}
         {activeTab === 'settings' && (
           <SettingsPage
-            theme="light"
-            setTheme={() => {}}
+            theme={theme}
+            setTheme={setTheme}
             models={models}
           />
         )}

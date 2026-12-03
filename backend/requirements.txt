@@ -1,4 +1,4 @@
-# Isotope - AI Companion (LOCAL-AI-WORKBENCH) Python Dependencies
+# LenAI – Your Intelligence. Your Way (LOCAL-AI-WORKBENCH) Python Dependencies
 
 # Backend API & Core Runtime
 fastapi>=0.115.0

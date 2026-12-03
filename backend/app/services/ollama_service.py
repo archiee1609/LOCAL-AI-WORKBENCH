@@ -6,6 +6,7 @@ import asyncio
 import datetime
 import subprocess
 import signal
+import weakref
 from pathlib import Path
 from typing import List, Dict, Any, Optional, AsyncGenerator
 import httpx
@@ -45,6 +46,40 @@ class OllamaService:
     def __init__(self, base_url: Optional[str] = None):
         self.base_url = (base_url or settings.ollama_base_url).rstrip("/")
         self._process: Optional[subprocess.Popen] = None
+        self._loop_clients: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient]" = weakref.WeakKeyDictionary()
+
+    def _get_pooled_client(self) -> Optional[httpx.AsyncClient]:
+        """Returns a keep-alive HTTPX client bound cleanly to the current running event loop."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return None
+        client = self._loop_clients.get(loop)
+        if client is None or client.is_closed:
+            client = httpx.AsyncClient(
+                limits=httpx.Limits(max_keepalive_connections=10, max_connections=20, keepalive_expiry=60.0)
+            )
+            self._loop_clients[loop] = client
+        return client
+
+    @staticmethod
+    async def _iter_ndjson_stream(response: httpx.Response) -> AsyncGenerator[Dict[str, Any], None]:
+        buffer = ""
+        async for chunk in response.aiter_text():
+            buffer += chunk
+            while "\n" in buffer:
+                line, buffer = buffer.split("\n", 1)
+                line = line.strip()
+                if line:
+                    try:
+                        yield json.loads(line)
+                    except json.JSONDecodeError:
+                        pass
+        if buffer.strip():
+            try:
+                yield json.loads(buffer.strip())
+            except json.JSONDecodeError:
+                pass
 
     def find_ollama_executable(self) -> Optional[Path]:
         """
@@ -295,6 +330,17 @@ class OllamaService:
             logger.error(f"Error getting model info for {model_name}: {e}")
             return None
 
+    async def get_running_models(self, timeout: float = 1.5) -> List[str]:
+        """Returns names of models currently warm/loaded in Ollama memory (`/api/ps`)."""
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                res = await client.get(f"{self.base_url}/api/ps")
+                if res.status_code == 200:
+                    return [str(m.get("name") or "") for m in res.json().get("models", []) if m.get("name")]
+        except Exception:
+            pass
+        return []
+
     async def chat(
         self,
         model: str,
@@ -302,25 +348,34 @@ class OllamaService:
         options: Optional[Dict[str, Any]] = None,
         tools: Optional[List[Dict[str, Any]]] = None,
         stream: bool = False,
-        timeout: float = 120.0
+        timeout: float = 120.0,
+        response_format: Optional[Any] = None,
+        keep_alive: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Non-streaming chat request with timeout handling."""
+        """Non-streaming chat request with timeout and optional structured JSON format handling."""
         payload: Dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": False,
+            "keep_alive": keep_alive or "15m",
         }
         if options:
             payload["options"] = options
         if tools:
             payload["tools"] = tools
+        if response_format is not None:
+            payload["format"] = response_format
 
         async with load_balancer.guard("ollama", "chat"):
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                res = await client.post(f"{self.base_url}/api/chat", json=payload)
-                if res.status_code != 200:
-                    raise RuntimeError(f"Ollama chat error HTTP {res.status_code}: {res.text}")
-                return res.json()
+            pooled = self._get_pooled_client()
+            if pooled is not None:
+                res = await pooled.post(f"{self.base_url}/api/chat", json=payload, timeout=timeout)
+            else:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    res = await client.post(f"{self.base_url}/api/chat", json=payload)
+            if res.status_code != 200:
+                raise RuntimeError(f"Ollama chat error HTTP {res.status_code}: {res.text}")
+            return res.json()
 
     async def stream_chat(
         self,
@@ -330,11 +385,12 @@ class OllamaService:
         tools: Optional[List[Dict[str, Any]]] = None,
         timeout: float = 180.0
     ) -> AsyncGenerator[Dict[str, Any], None]:
-        """Streaming chat response generator yielding chunks."""
+        """Streaming chat response generator yielding chunks with persistent connection pooling."""
         payload: Dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": True,
+            "keep_alive": "15m",
         }
         if options:
             payload["options"] = options
@@ -342,88 +398,54 @@ class OllamaService:
             payload["tools"] = tools
 
         async with load_balancer.guard("ollama", "stream_chat"):
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response:
+            client = self._get_pooled_client()
+            owns_client = False
+            if client is None:
+                client = httpx.AsyncClient(timeout=timeout)
+                owns_client = True
+            try:
+                async with client.stream("POST", f"{self.base_url}/api/chat", json=payload, timeout=timeout) as response:
                     if response.status_code == 200:
-                        buffer = ""
-                        async for chunk in response.aiter_text():
-                            buffer += chunk
-                            while "\n" in buffer:
-                                line, buffer = buffer.split("\n", 1)
-                                line = line.strip()
-                                if line:
-                                    try:
-                                        yield json.loads(line)
-                                    except json.JSONDecodeError:
-                                        pass
-                        if buffer.strip():
-                            try:
-                                yield json.loads(buffer.strip())
-                            except json.JSONDecodeError:
-                                pass
+                        async for item in self._iter_ndjson_stream(response):
+                            yield item
                         return
 
                     err_body = await response.aread()
                     err_text = err_body.decode("utf-8", errors="replace")
 
-            # Fallback retry for transient CUDA / buffer overrun in streaming
-            if "llama-server" in err_text or "0xc0000409" in err_text or "CUDA" in err_text or "buffer" in err_text:
-                logger.warning(f"Ollama streaming server crash: {err_text}. Retrying with safe fallback options...")
-                await asyncio.sleep(2.0)
-                fallback_opts = dict(payload.get("options") or {})
-                fallback_opts["num_ctx"] = min(fallback_opts.get("num_ctx", 4096), 4096)
-                fallback_opts["num_thread"] = 4
-                fallback_opts["num_batch"] = min(fallback_opts.get("num_batch", 256), 256)
-                payload["options"] = fallback_opts
+                # Fallback retry for transient CUDA / buffer overrun in streaming
+                if "llama-server" in err_text or "0xc0000409" in err_text or "CUDA" in err_text or "buffer" in err_text:
+                    logger.warning(f"Ollama streaming server crash: {err_text}. Retrying with safe fallback options...")
+                    await asyncio.sleep(2.0)
+                    fallback_opts = dict(payload.get("options") or {})
+                    fallback_opts["num_ctx"] = min(fallback_opts.get("num_ctx", 4096), 4096)
+                    fallback_opts["num_thread"] = 4
+                    fallback_opts["num_batch"] = min(fallback_opts.get("num_batch", 256), 256)
+                    payload["options"] = fallback_opts
 
-                async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response2:
-                    if response2.status_code == 200:
-                        buffer = ""
-                        async for chunk in response2.aiter_text():
-                            buffer += chunk
-                            while "\n" in buffer:
-                                line, buffer = buffer.split("\n", 1)
-                                line = line.strip()
-                                if line:
-                                    try:
-                                        yield json.loads(line)
-                                    except json.JSONDecodeError:
-                                        pass
-                        if buffer.strip():
-                            try:
-                                yield json.loads(buffer.strip())
-                            except json.JSONDecodeError:
-                                pass
-                        return
-                    err_body2 = await response2.aread()
-                    err_text2 = err_body2.decode("utf-8", errors="replace")
-                    if "CUDA" in err_text2 or "0xc0000409" in err_text2 or "llama-server" in err_text2:
-                        await asyncio.sleep(2.0)
-                        fallback_opts["num_gpu"] = 0
-                        payload["options"] = fallback_opts
-                        async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response3:
-                            if response3.status_code == 200:
-                                buffer = ""
-                                async for chunk in response3.aiter_text():
-                                    buffer += chunk
-                                    while "\n" in buffer:
-                                        line, buffer = buffer.split("\n", 1)
-                                        line = line.strip()
-                                        if line:
-                                            try:
-                                                yield json.loads(line)
-                                            except json.JSONDecodeError:
-                                                pass
-                                if buffer.strip():
-                                    try:
-                                        yield json.loads(buffer.strip())
-                                    except json.JSONDecodeError:
-                                        pass
-                                return
-                            err_body3 = await response3.aread()
-                            err_text = err_body3.decode("utf-8", errors="replace")
+                    async with client.stream("POST", f"{self.base_url}/api/chat", json=payload, timeout=timeout) as response2:
+                        if response2.status_code == 200:
+                            async for item in self._iter_ndjson_stream(response2):
+                                yield item
+                            return
+                        err_body2 = await response2.aread()
+                        err_text2 = err_body2.decode("utf-8", errors="replace")
+                        if "CUDA" in err_text2 or "0xc0000409" in err_text2 or "llama-server" in err_text2:
+                            await asyncio.sleep(2.0)
+                            fallback_opts["num_gpu"] = 0
+                            payload["options"] = fallback_opts
+                            async with client.stream("POST", f"{self.base_url}/api/chat", json=payload, timeout=timeout) as response3:
+                                if response3.status_code == 200:
+                                    async for item in self._iter_ndjson_stream(response3):
+                                        yield item
+                                    return
+                                err_body3 = await response3.aread()
+                                err_text = err_body3.decode("utf-8", errors="replace")
 
-            raise RuntimeError(f"Ollama stream error HTTP {response.status_code}: {err_text}")
+                raise RuntimeError(f"Ollama stream error HTTP {response.status_code}: {err_text}")
+            finally:
+                if owns_client:
+                    await client.aclose()
 
     async def chat_stream(
         self,
@@ -531,6 +553,7 @@ class OllamaService:
             "model": model,
             "prompt": prompt,
             "stream": False,
+            "keep_alive": "15m",
             "options": balanced_opts
         }
         if system:
@@ -539,8 +562,13 @@ class OllamaService:
             payload["images"] = images
 
         async with load_balancer.guard("ollama", "generate"):
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                res = await client.post(f"{self.base_url}/api/generate", json=payload)
+            client = self._get_pooled_client()
+            owns_client = False
+            if client is None:
+                client = httpx.AsyncClient(timeout=timeout)
+                owns_client = True
+            try:
+                res = await client.post(f"{self.base_url}/api/generate", json=payload, timeout=timeout)
                 if res.status_code == 200:
                     data = res.json()
                     resp_str = data.get("response", "")
@@ -549,39 +577,42 @@ class OllamaService:
                     return OllamaGenerateResponse(resp_str, raw=data)
 
                 err_text = res.text
-            # Automatic resilient recovery for llama-server process crash / CUDA buffer overrun
-            if res.status_code == 500 and ("llama-server" in err_text or "0xc0000409" in err_text or "CUDA" in err_text or "buffer" in err_text):
-                logger.warning(f"Ollama llama-server error ({res.status_code}): {err_text}. Initiating safe fallback retry...")
-                await asyncio.sleep(2.0)
-                fallback_opts = dict(balanced_opts)
-                fallback_opts["num_ctx"] = min(fallback_opts.get("num_ctx", 4096), 4096)
-                fallback_opts["num_thread"] = 4
-                fallback_opts["num_batch"] = min(fallback_opts.get("num_batch", 256), 256)
-                payload["options"] = fallback_opts
-
-                res2 = await client.post(f"{self.base_url}/api/generate", json=payload)
-                if res2.status_code == 200:
-                    data = res2.json()
-                    resp_str = data.get("response", "")
-                    if not resp_str and data.get("thinking"):
-                        resp_str = f"**Technical Diagnostic Findings (Reasoning):**\n\n{data['thinking']}"
-                    logger.info("Ollama generate recovered successfully via safe fallback parameters.")
-                    return OllamaGenerateResponse(resp_str, raw=data)
-
-                if "CUDA" in res2.text or "0xc0000409" in res2.text or "llama-server" in res2.text:
+                # Automatic resilient recovery for llama-server process crash / CUDA buffer overrun
+                if res.status_code == 500 and ("llama-server" in err_text or "0xc0000409" in err_text or "CUDA" in err_text or "buffer" in err_text):
+                    logger.warning(f"Ollama llama-server error ({res.status_code}): {err_text}. Initiating safe fallback retry...")
                     await asyncio.sleep(2.0)
-                    fallback_opts["num_gpu"] = 0
+                    fallback_opts = dict(balanced_opts)
+                    fallback_opts["num_ctx"] = min(fallback_opts.get("num_ctx", 4096), 4096)
+                    fallback_opts["num_thread"] = 4
+                    fallback_opts["num_batch"] = min(fallback_opts.get("num_batch", 256), 256)
                     payload["options"] = fallback_opts
-                    res3 = await client.post(f"{self.base_url}/api/generate", json=payload)
-                    if res3.status_code == 200:
-                        data = res3.json()
+
+                    res2 = await client.post(f"{self.base_url}/api/generate", json=payload, timeout=timeout)
+                    if res2.status_code == 200:
+                        data = res2.json()
                         resp_str = data.get("response", "")
                         if not resp_str and data.get("thinking"):
                             resp_str = f"**Technical Diagnostic Findings (Reasoning):**\n\n{data['thinking']}"
-                        logger.info("Ollama generate recovered successfully via CPU fallback.")
+                        logger.info("Ollama generate recovered successfully via safe fallback parameters.")
                         return OllamaGenerateResponse(resp_str, raw=data)
 
-            raise RuntimeError(f"Ollama generate error HTTP {res.status_code}: {res.text}")
+                    if "CUDA" in res2.text or "0xc0000409" in res2.text or "llama-server" in res2.text:
+                        await asyncio.sleep(2.0)
+                        fallback_opts["num_gpu"] = 0
+                        payload["options"] = fallback_opts
+                        res3 = await client.post(f"{self.base_url}/api/generate", json=payload, timeout=timeout)
+                        if res3.status_code == 200:
+                            data = res3.json()
+                            resp_str = data.get("response", "")
+                            if not resp_str and data.get("thinking"):
+                                resp_str = f"**Technical Diagnostic Findings (Reasoning):**\n\n{data['thinking']}"
+                            logger.info("Ollama generate recovered successfully via CPU fallback.")
+                            return OllamaGenerateResponse(resp_str, raw=data)
+
+                raise RuntimeError(f"Ollama generate error HTTP {res.status_code}: {err_text}")
+            finally:
+                if owns_client:
+                    await client.aclose()
 
     async def pull_model(
         self,

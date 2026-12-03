@@ -12,10 +12,11 @@ from app.database.connection import db
 from app.services.ollama_service import ollama_service
 from app.services.tool_registry import tool_registry
 from app.services.web_search_service import web_search_service
-from app.services.lenovo_kb_service import lenovo_kb_service
+from app.services.lenovo_kb_service import lenovo_kb_service, is_video_only_kb_entry
 from app.services.psref_service import psref_service, detect_psref_intent, format_psref_llm_context
 from app.services.sop_policy_service import sop_policy_service
 from app.services.context_router import select_relevant_chat_history, build_context_scope_note
+from app.services.smart_model_router import is_auto_model_selection, smart_model_router
 from app.schemas.chat import (
     ConversationCreate,
     ConversationUpdate,
@@ -343,14 +344,21 @@ async def chat_completions(req: ChatCompletionRequest):
                     mt_hint = psref_data.get("machine_type", "")
                     prod_hint = psref_data.get("product_name", "")
                     kb_query = f"{req.message} {prod_hint} {mt_hint}".strip()
-                kb_matches = lenovo_kb_service.search(
-                    kb_query,
-                    limit=search_limit,
-                    source_type=source_filter,
-                    min_score=20.0,
-                )
+                if kb_intent["show_video"] and not kb_intent["show_tips"]:
+                    kb_matches = lenovo_kb_service.search_part_removal_videos(
+                        kb_query,
+                        limit=search_limit,
+                        min_score=15.0,
+                    )
+                else:
+                    kb_matches = lenovo_kb_service.search(
+                        kb_query,
+                        limit=search_limit,
+                        source_type=source_filter,
+                        min_score=20.0,
+                    )
                 if kb_intent["show_tips"] and not kb_intent["show_video"]:
-                    kb_matches = [m for m in kb_matches if m.get("source_type") != "video_guide"][:6]
+                    kb_matches = [m for m in kb_matches if not is_video_only_kb_entry(m)][:6]
                 if kb_matches:
                     yield f"data: {json.dumps({'type': 'kb_results', 'query': req.message, 'results': kb_matches})}\n\n"
                     kb_context_block = lenovo_kb_service.format_context_for_llm(req.message, kb_matches)
@@ -383,6 +391,22 @@ async def chat_completions(req: ChatCompletionRequest):
                     "content": f"[Live Web Search Context for '{search_intent_query}']:\n{search_context_block}"
                 })
 
+            # Resolve Auto (Smart Select) model via local LLM query analysis when requested
+            active_model = model_name
+            if is_auto_model_selection(active_model):
+                route_res = await smart_model_router.analyze_and_select(
+                    req.message,
+                    has_images=bool(clean_images),
+                    grounded_hints={
+                        "show_sop": bool(sop_intent["show_sop"]),
+                        "show_tips": bool(kb_intent["show_tips"]),
+                        "show_video": bool(kb_intent["show_video"]),
+                        "has_psref": bool(psref_data and psref_data.get("found")),
+                    },
+                )
+                active_model = route_res["selected_model"]
+                yield f"data: {json.dumps({'type': 'model_selected', 'model': active_model, 'reason': route_res['reason'], 'classifier_model': route_res['classifier_model'], 'used_llm': route_res['used_llm']})}\n\n"
+
             # Scope prior conversation history to topic-relevant turns (prevents past searches bleeding into unrelated tasks)
             base_sys = [m for m in ollama_messages if m.get("role") == "system"]
             non_sys = [m for m in ollama_messages if m.get("role") != "system"]
@@ -398,7 +422,7 @@ async def chat_completions(req: ChatCompletionRequest):
             while iterations < max_iterations:
                 iterations += 1
                 stream_gen = ollama_service.stream_chat(
-                    model=model_name,
+                    model=active_model,
                     messages=current_messages,
                     options={
                         "temperature": req.temperature or conv["temperature"] or 0.7,

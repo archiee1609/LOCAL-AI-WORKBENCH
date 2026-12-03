@@ -453,6 +453,14 @@ def test_chat_kb_intent_gating_no_unsolicited_tips_or_videos(tmp_path):
             "Write a Python merge sort",
             "give me tips for writing a good resume",
             "find a Python tutorial video",
+            "IdeaPad Slim 3 HDMI video output not working",
+            "ThinkPad X1 Carbon YouTube video playback stuttering",
+            "What are the video ports on 83J2003NIN?",
+            (
+                "go though the customer's mail\n\n"
+                "\"Dear Team,\nProduct: Lenovo IdeaPad Gaming 3 16IAH7 (MTM: 82SA00B2IN)\n"
+                "Please watch the attached video recorded today. Battery and display issues persist.\""
+            ),
         ]:
             res = svc.detect_chat_kb_intent(non_kb_prompt)
             assert res == {"show_tips": False, "show_video": False}, f"Unexpected KB trigger for: {non_kb_prompt!r} -> {res}"
@@ -727,5 +735,181 @@ def test_fastapi_chat_completions_respects_kb_gating():
             )
             assert res_tips.status_code == 200
             assert '"type": "kb_results"' in res_tips.text
+
+            # 3. Use /prv command -> emits video_guide kb_results SSE event
+            res_prv = client.post(
+                "/api/chat/completions",
+                json={"conversation_id": conv_id, "message": "/prv ThinkPad T14 Gen 4 battery", "enable_tools": False},
+            )
+            assert res_prv.status_code == 200
+            assert '"type": "kb_results"' in res_prv.text
+            assert "HT513651" in res_prv.text
     finally:
         client.delete(f"/api/chat/conversations/{conv_id}")
+
+
+def test_prv_exact_model_matching_and_mtm_bridge():
+    """Verify exact-model PRV matching, MTM->MT resolution, ordinal gens, whole-word numbers, and series strictness."""
+    from app.services.lenovo_kb_service import lenovo_kb_service, parse_prv_command
+
+    lenovo_kb_service.ensure_synced()
+
+    parsed = parse_prv_command("/prv ThinkPad T14 Gen 4 battery")
+    assert parsed is not None
+    assert parsed["model_query"] == "ThinkPad T14 Gen 4"
+    assert parsed["part_hint"] == "battery"
+
+    assert lenovo_kb_service.detect_chat_kb_intent("/prv ThinkPad T14 Gen 4") == {
+        "show_tips": False,
+        "show_video": True,
+    }
+
+    # Exact model & ordinal gen matching
+    h_x1_g12 = lenovo_kb_service.search_part_removal_videos("ThinkPad X1 Carbon Gen 12", limit=3)
+    assert h_x1_g12 and h_x1_g12[0]["issue_code"] == "HT515962"
+    assert h_x1_g12[0]["exact_match"] is True
+
+    # Whole-word single-digit model matching ('Yoga 7' must not lose to 'Yoga 710'; 'IdeaPad 3' beats 'IdeaPad 320')
+    h_y7 = lenovo_kb_service.search_part_removal_videos("Yoga 7", limit=3)
+    assert h_y7 and "710" not in h_y7[0]["model_names"]
+    assert h_y7[0]["exact_match"] is True
+
+    h_ip3 = lenovo_kb_service.search_part_removal_videos("IdeaPad 3", limit=3)
+    assert h_ip3 and h_ip3[0]["model_names"] == "IdeaPad 3"
+    assert h_ip3[0]["exact_match"] is True
+
+    # Series strictness: when exact Gen 3 is missing, 'ThinkPad T14 Gen 3' keeps T14 series ahead of 'ThinkPad P15v Gen 3'
+    h_t14_g3 = lenovo_kb_service.search_part_removal_videos("ThinkPad T14 Gen 3", limit=3)
+    assert h_t14_g3 and "T14" in h_t14_g3[0]["model_names"]
+    assert h_t14_g3[0]["exact_match"] is False
+
+    # 10-char MTM prefix resolution (83HX00A5IN -> 83HX -> HT517297; 83AG0044IN -> 83AG -> HT515653)
+    h_83hx = lenovo_kb_service.search_part_removal_videos("/prv 83HX00A5IN", limit=3)
+    assert h_83hx and h_83hx[0]["issue_code"] == "HT517297"
+    assert h_83hx[0]["exact_match"] is True
+
+    h_83ag = lenovo_kb_service.search_part_removal_videos("83AG0044IN", limit=3)
+    assert h_83ag and h_83ag[0]["issue_code"] == "HT515653"
+    assert h_83ag[0]["exact_match"] is True
+
+
+def test_streamlit_prv_section_and_chat_prv_command():
+    """Verify dedicated '🎬 Part Removal Videos' sidebar section and '/prv' chat command render cleanly."""
+    app_path = Path(__file__).parent.parent.parent / "streamlit_app.py"
+    mock_bundle = {
+        "solution_id": "HT513651",
+        "original_url": "https://support.lenovo.com/us/en/solutions/HT513651",
+        "resolved_url": "https://pcsupport.lenovo.com/us/en/solutions/ht513651",
+        "cdn_script_url": "",
+        "page_title": "Part Removal Video: ThinkPad T14 Gen 4 AMD",
+        "videos": [
+            {
+                "title": "Built-in Battery Removal",
+                "url": "https://download.lenovo.com/lts/RPTW1000/FOF/Battery.mp4",
+                "video_type": "mp4",
+                "action_type": "removal",
+                "match_score": 12.0,
+            }
+        ],
+        "recommended_video": {
+            "title": "Built-in Battery Removal",
+            "url": "https://download.lenovo.com/lts/RPTW1000/FOF/Battery.mp4",
+            "video_type": "mp4",
+            "action_type": "removal",
+            "match_score": 12.0,
+        },
+        "best_index": 0,
+        "manuals": [],
+        "error": "",
+        "cached": True,
+    }
+
+    conv_id = _create_isolated_conv("achakrabort4")
+    try:
+        with patch.object(kb_mod.lenovo_kb_service, "resolve_solution_videos", return_value=mock_bundle):
+            at = AppTest.from_file(str(app_path.resolve()), default_timeout=30)
+            at.session_state["authenticated_user"] = {
+                "name": "Archiman Chakraborty",
+                "username": "achakrabort4",
+                "role": "User",
+                "workspace_path": str(Path(__file__).parent.parent.parent / "workspace" / "achakrabort4"),
+            }
+            at.query_params["conv"] = conv_id
+            at.run()
+            assert len(at.exception) == 0
+
+            # 1. Dedicated sidebar section exists
+            nav_opts = at.sidebar.radio[0].options
+            prv_opt = next((opt for opt in nav_opts if "Part Removal Videos" in opt), None)
+            assert prv_opt is not None
+
+            # 2. Direct /prv command in Chat finds ThinkPad T14 Gen 4 and mounts inline player without calling Ollama
+            at.session_state["prompt_input"] = "/prv ThinkPad T14 Gen 4 battery"
+            at.run()
+            assert len(at.exception) == 0
+            chat_md = "\n".join(m.value for m in at.markdown)
+            assert "ThinkPad T14 Gen 4" in chat_md
+            assert "Built-in Battery Removal" in chat_md
+            assert "Auto-Matched Video Player" in chat_md
+
+            # 3. Switching to dedicated PRV Finder section searches and renders video player cleanly
+            at.sidebar.radio[0].set_value(prv_opt).run()
+            assert len(at.exception) == 0
+            prv_ti = next(ti for ti in at.text_input if ti.key == "prv_explorer_query")
+            prv_ti.input("ThinkPad T14 Gen 4").run()
+            assert len(at.exception) == 0
+            sec_md = "\n".join(m.value for m in at.markdown)
+            assert "Part Removal Video Finder" in sec_md
+            assert "ThinkPad T14 Gen 4" in sec_md
+            assert "Auto-Matched Video Player" in sec_md
+    finally:
+        _cleanup_test_conv(conv_id)
+
+
+def test_chat_optimizations_config_balancer_and_ollama_payload():
+    """Verify streamlined default prompt, load_balancer tier capacity fix, and Ollama keep_alive/client pooling."""
+    from unittest.mock import AsyncMock, MagicMock
+    from app.core.config import DEFAULT_SYSTEM_INSTRUCTION
+    from app.core.load_balancer import MultiUserLoadBalancer
+    from app.services.ollama_service import OllamaService
+
+    assert len(DEFAULT_SYSTEM_INSTRUCTION) < 1200
+
+    lb = MultiUserLoadBalancer()
+    with patch("app.core.load_balancer.get_current_load_profile", return_value={"tier": "ULTRA"}):
+        assert lb._determine_capacity() == 4
+    with patch("app.core.load_balancer.get_current_load_profile", return_value={"tier": "ECO"}):
+        assert lb._determine_capacity() == 1
+
+    import asyncio
+    svc = OllamaService()
+    mock_resp = MagicMock(status_code=200)
+    mock_resp.json.return_value = {"message": {"content": "ok"}}
+    mock_client = MagicMock()
+    mock_client.is_closed = False
+    mock_client.post = AsyncMock(return_value=mock_resp)
+
+    async def _run_chat():
+        with patch.object(svc, "_get_pooled_client", return_value=mock_client):
+            return await svc.chat(model="gemma4:12b", messages=[{"role": "user", "content": "hi"}])
+
+    res = asyncio.run(_run_chat())
+    assert res["message"]["content"] == "ok"
+    sent_payload = mock_client.post.call_args.kwargs["json"]
+    assert sent_payload.get("keep_alive") == "15m"
+
+
+def test_kb_tips_exclude_cru_videos_and_prv_platform_affinity():
+    """Verify tips-only filtering excludes CRU Video tech_tip rows and PRV honors IAH7 platform family."""
+    from app.services.lenovo_kb_service import is_video_only_kb_entry, lenovo_kb_service
+
+    assert is_video_only_kb_entry({"source_type": "video_guide", "title": "Anything"}) is True
+    assert is_video_only_kb_entry({"source_type": "tech_tip", "title": "CRU Videos - ThinkPad T14 P14s Gen 3 and Gen 4"}) is True
+    assert is_video_only_kb_entry({"source_type": "known_issue", "title": "ThinkPad T14 Gen 4 WiFi Disconnect"}) is False
+
+    raw_t14 = lenovo_kb_service.search("ThinkPad T14 Gen 4 WiFi issue", limit=8, min_score=25.0)
+    tips_only = [m for m in raw_t14 if not is_video_only_kb_entry(m)]
+    assert all(not m["title"].lower().startswith("cru videos") for m in tips_only)
+
+    g3_hits = lenovo_kb_service.search_part_removal_videos("IdeaPad Gaming 3 16IAH7", limit=3)
+    assert g3_hits and "15IAH7" in g3_hits[0]["model_names"]

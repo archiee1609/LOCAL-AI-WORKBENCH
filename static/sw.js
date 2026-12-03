@@ -1,7 +1,11 @@
 // Streamlit PWA Service Worker
-const CACHE_NAME = 'isotope-streamlit-v1';
+const CACHE_NAME = 'lenai-streamlit-v3';
 const STATIC_ASSETS = [
   '/app/static/manifest.webmanifest',
+  '/app/static/cyber_neural_bg.jpg',
+  '/app/static/light_neural_bg.jpg',
+  '/app/static/lenai_logo_sm.png',
+  '/app/static/icons/logo-sm.png',
   '/app/static/icons/icon.svg',
   '/app/static/icons/icon-192.png',
   '/app/static/icons/icon-512.png',

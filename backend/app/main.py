@@ -37,7 +37,7 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    logger.info("Shutting down Isotope backend...")
+    logger.info("Shutting down LenAI backend...")
     try:
         await ollama_service.stop_service()
     except Exception:
@@ -46,7 +46,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
-    description="Isotope - AI Companion Backend API",
+    description="LenAI – Your Intelligence. Your Way Backend API",
     lifespan=lifespan
 )
 
@@ -89,10 +89,14 @@ frontend_public = settings.base_dir / "frontend" / "public"
 if (frontend_dist / "assets").exists():
     app.mount("/assets", StaticFiles(directory=str(frontend_dist / "assets")), name="assets")
 
-# Mount PWA icons directory
+# Mount PWA icons and theme background directories
 icons_dir = frontend_dist / "icons" if (frontend_dist / "icons").exists() else frontend_public / "icons"
 if icons_dir.exists():
     app.mount("/icons", StaticFiles(directory=str(icons_dir)), name="icons")
+
+backgrounds_dir = frontend_dist / "backgrounds" if (frontend_dist / "backgrounds").exists() else frontend_public / "backgrounds"
+if backgrounds_dir.exists():
+    app.mount("/backgrounds", StaticFiles(directory=str(backgrounds_dir)), name="backgrounds")
 
 @app.get("/manifest.webmanifest")
 @app.get("/manifest.json")

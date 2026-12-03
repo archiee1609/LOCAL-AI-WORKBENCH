@@ -76,20 +76,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div>
         <div className="px-4 py-3.5 border-b border-subtle flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold shadow-md"
-              style={{
-                background: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)',
-                boxShadow: '0 2px 10px rgba(99, 102, 241, 0.3)'
-              }}
-            >
-              <Sparkles size={16} />
-            </div>
+            <img
+              src="/icons/logo-sm.png"
+              alt="LenAI Logo"
+              className="w-8 h-8 rounded-full object-cover shadow-md ring-1 ring-red-500/40 shrink-0"
+            />
             <div>
               <div className="text-xs font-bold tracking-tight text-main flex items-center gap-1.5">
-                <span>ISOTOPE</span>
+                <span>LenAI</span>
               </div>
-              <p className="text-2xs font-mono text-dim tracking-wider">POWER WORKSTATION</p>
+              <p className="text-2xs font-mono text-dim tracking-wider">YOUR INTELLIGENCE. YOUR WAY</p>
             </div>
           </div>
 

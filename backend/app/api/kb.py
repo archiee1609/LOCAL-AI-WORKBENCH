@@ -25,19 +25,22 @@ async def get_kb_stats():
 @router.get("/search")
 async def search_kb(
     q: str = Query("", description="Search query (model, MT code, symptom, FRU, PD, or APTT code)"),
-    source_type: Optional[str] = Query(None, description="Filter by source_type: known_issue, known_tip, leap_tip, tech_tip, document"),
+    source_type: Optional[str] = Query(None, description="Filter by source_type: known_issue, known_tip, leap_tip, tech_tip, video_guide, document"),
     segment: Optional[str] = Query(None, description="Filter by segment (e.g. Commercial NB, Consumer NB)"),
     confirmed_only: bool = Query(False, description="Only return Confirmed QI entries"),
     limit: int = Query(15, ge=1, le=100),
 ):
     """Hybrid search across Lenovo Tips & Resources Knowledge Base."""
-    results = lenovo_kb_service.search(
-        query=q,
-        limit=limit,
-        source_type=source_type,
-        segment=segment,
-        confirmed_only=confirmed_only,
-    )
+    if source_type == "video_guide" and not (segment and segment != "all") and not confirmed_only:
+        results = lenovo_kb_service.search_part_removal_videos(query=q, limit=limit)
+    else:
+        results = lenovo_kb_service.search(
+            query=q,
+            limit=limit,
+            source_type=source_type,
+            segment=segment,
+            confirmed_only=confirmed_only,
+        )
     return {
         "query": q,
         "total_matches": len(results),

@@ -1,10 +1,51 @@
 [theme]
 base = "dark"
-primaryColor = "#00f2fe"
+font = "sans serif"
+baseRadius = "12px"
+buttonRadius = "10px"
+showSidebarBorder = true
+
+[theme.dark]
+primaryColor = "#0284c7"
 backgroundColor = "#060911"
 secondaryBackgroundColor = "#0d1424"
 textColor = "#f8fafc"
-font = "sans serif"
+linkColor = "#38bdf8"
+borderColor = "#1e293b"
+codeBackgroundColor = "#0f172a"
+codeTextColor = "#e2e8f0"
+dataframeHeaderBackgroundColor = "#0f172a"
+dataframeHeaderTextColor = "#f8fafc"
+dataframeBorderColor = "#1e293b"
+
+[theme.dark.sidebar]
+backgroundColor = "#080c16"
+secondaryBackgroundColor = "#0f172a"
+textColor = "#f8fafc"
+borderColor = "#1e293b"
+primaryColor = "#0284c7"
+linkColor = "#38bdf8"
+
+[theme.light]
+primaryColor = "#4f46e5"
+backgroundColor = "#f8fafc"
+secondaryBackgroundColor = "#f1f5f9"
+textColor = "#0f172a"
+linkColor = "#2563eb"
+borderColor = "#cbd5e1"
+codeBackgroundColor = "#f1f5f9"
+codeTextColor = "#1e293b"
+dataframeHeaderBackgroundColor = "#f1f5f9"
+dataframeHeaderTextColor = "#0f172a"
+dataframeBorderColor = "#cbd5e1"
+
+[theme.light.sidebar]
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f5f9"
+textColor = "#0f172a"
+borderColor = "#e2e8f0"
+primaryColor = "#4f46e5"
+linkColor = "#2563eb"
 
 [server]
 port = 8501

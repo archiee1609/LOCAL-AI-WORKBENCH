@@ -27,6 +27,7 @@ import openpyxl
 from app.core.config import settings
 from app.core.logging import logger
 from app.database.connection import db
+from app.services.context_router import extract_user_instruction_scope
 
 SUPPORTED_KB_EXTENSIONS = {".xlsx", ".xls", ".csv", ".pdf", ".docx", ".md", ".txt"}
 
@@ -51,6 +52,7 @@ LENOVO_ALIAS_MAP: List[Tuple[str, str]] = [
     (r"\bmbd\b", "Motherboard System Board"),
     (r"\blcm\b", "LCD Panel Display"),
     (r"\bqi\b", "Quality Issue QI"),
+    (r"\b(\d{1,2})(?:st|nd|rd|th)\s+gen\b", r"Gen \1 G\1"),
     (r"\bg(\d+)\b", r"Gen \1 G\1"),
     (r"\bgen\s*(\d+)\b", r"Gen \1 G\1"),
 ]
@@ -75,15 +77,33 @@ _REVERSE_ALIAS_TOKENS: Dict[str, List[str]] = {
 }
 
 _MT_REGEX = re.compile(r"\b(\d{2}(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2})\b", re.IGNORECASE)
+_MTM_REGEX = re.compile(r"\b([A-Z0-9]{10})\b", re.IGNORECASE)
 _TYPE_MT_REGEX = re.compile(r"\bType\s+([A-Z0-9,\s/\-]+)", re.IGNORECASE)
+_PRV_CMD_RE = re.compile(r"^\s*(?:/prv|!prv)(?:\s+(.*))?$", re.IGNORECASE | re.DOTALL)
+_PLATFORM_CODE_RE = re.compile(r"^(1[3-8])([a-z]{2,4}|[a-z]\d[a-z])(\d{1,2})([a-z]{0,2})$", re.IGNORECASE)
+
+_PRV_PART_TERMS = {
+    "battery", "ssd", "hdd", "nvme", "ram", "memory", "dimm", "sodimm", "keyboard", "kbd",
+    "lcd", "screen", "panel", "display", "bezel", "hinge", "hinges", "fan", "thermal",
+    "heatsink", "cooling", "wifi", "wlan", "wireless", "touchpad", "trackpad", "clickpad",
+    "speaker", "speakers", "motherboard", "mainboard", "board", "cmos", "coin", "rtc",
+    "base", "bottom", "cover", "door", "camera", "webcam", "io", "dc", "jack",
+}
+_PRV_NOISE_TERMS = _PRV_PART_TERMS | {
+    "part", "parts", "removal", "remove", "removing", "replacement", "replace", "replacing",
+    "disassembly", "disassemble", "teardown", "video", "videos", "guide", "guides",
+    "clip", "clips", "link", "links", "tutorial", "prv", "cru", "fru",
+}
+
 _STOPWORDS = {
-    "a", "an", "and", "are", "as", "at", "be", "by", "can", "could", "do", "does",
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "could", "did", "do", "does",
     "for", "from", "get", "give", "have", "has", "how", "i", "in", "is", "it", "its",
-    "know", "me", "my", "of", "on", "or", "please", "show", "tell", "that", "the",
-    "their", "there", "these", "this", "to", "what", "when", "where", "which", "who",
-    "why", "with", "would", "you", "your", "about", "any", "all", "related", "issue",
-    "issues", "tips", "tip", "problem", "problems", "help", "find", "search", "look",
-    "known", "lenovo", "laptop", "system", "model", "models", "pc", "machine",
+    "know", "me", "my", "need", "of", "on", "or", "please", "provide", "share", "show",
+    "tell", "that", "the", "their", "there", "these", "this", "to", "want", "what",
+    "when", "where", "which", "who", "why", "with", "would", "you", "your", "about",
+    "any", "all", "related", "issue", "issues", "tips", "tip", "problem", "problems",
+    "help", "find", "search", "look", "lookup", "known", "lenovo", "laptop", "system",
+    "model", "models", "pc", "machine",
 }
 
 _ENSURE_KB_SCHEMA_SQL = """
@@ -177,24 +197,142 @@ def _clean_inline(val: Any) -> str:
 
 
 def _extract_machine_types(*texts: str) -> List[str]:
-    """Extracts 4-character Lenovo Machine Type codes (e.g., 21CB, 83DV, 62DC)."""
+    """Extracts 4-character Lenovo Machine Type codes (including MT prefixes from 10-char MTM codes)."""
     found: List[str] = []
     seen: Set[str] = set()
+
+    def _add(code_str: str) -> None:
+        c = code_str.strip().upper()
+        if c and c not in seen:
+            seen.add(c)
+            found.append(c)
+
     for t in texts:
         if not t:
             continue
-        for m in _MT_REGEX.findall(t):
-            code = m.upper()
-            if code not in seen:
-                seen.add(code)
-                found.append(code)
-        for grp in _TYPE_MT_REGEX.findall(t):
+        # Strip ordinal tokens like '12th Gen' before scanning Machine Types so '12TH' is never misread as an MT code
+        mt_scan = re.sub(r"\b\d{1,2}(?:st|nd|rd|th)\s+gen\b", " ", t, flags=re.I)
+        for m in _MT_REGEX.findall(mt_scan):
+            _add(m)
+        for mtm in _MTM_REGEX.findall(mt_scan):
+            cand_mtm = mtm.upper()
+            if any(ch.isdigit() for ch in cand_mtm) and any(ch.isalpha() for ch in cand_mtm):
+                prefix = cand_mtm[:4]
+                if any(ch.isdigit() for ch in prefix):
+                    _add(prefix)
+        for grp in _TYPE_MT_REGEX.findall(mt_scan):
             for part in re.findall(r"\b([A-Z0-9]{4})\b", grp, re.IGNORECASE):
                 code = part.upper()
-                if any(ch.isdigit() for ch in code) and code not in seen:
-                    seen.add(code)
-                    found.append(code)
+                if any(ch.isdigit() for ch in code):
+                    _add(code)
     return found
+
+
+def _normalize_model_text(text: str) -> str:
+    """Normalizes model names for exact & boundary matching (handles aliases, 12th Gen <-> Gen 12, G8 <-> Gen 8)."""
+    t = (text or "").lower().strip()
+    t = re.sub(r"^part\s+removal\s+video\s*:\s*", "", t)
+    t = t.replace("_", " ").replace("•", " ").strip(" .,:;-")
+    t = re.sub(r"^(?:lenovo)\s+(?=[a-z0-9])", "", t)
+    t = re.sub(r"\bthink\s+pad\b|\btp\b", "thinkpad", t)
+    t = re.sub(r"\bidea\s+pad\b|\bip\b", "ideapad", t)
+    t = re.sub(r"\bthink\s+book\b|\btb\b", "thinkbook", t)
+    t = re.sub(r"\bthink\s+centre\b|\btc\b", "thinkcentre", t)
+    t = re.sub(r"\bidea\s+centre\b|\bic\b", "ideacentre", t)
+    t = re.sub(r"\bx1c\b", "x1 carbon", t)
+    t = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\s+gen\b", r"gen \1", t)
+    t = re.sub(r"\bgen\s*(\d{1,2})\b", r"gen \1", t)
+    t = re.sub(r"\bg(\d{1,2})\b", r"gen \1", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
+
+
+def _split_model_variants(model_names: str) -> List[str]:
+    """Splits compound model fields (e.g. 'T14 Gen 5/P14s Gen 5/T16 Gen 3') into independent variant names."""
+    raw = re.sub(r"^part\s+removal\s+video\s*:\s*", "", str(model_names or ""), flags=re.I).strip()
+    if not raw:
+        return []
+    # Split on '/', ';', ',', ' and ' while keeping tokens cleanly trimmed
+    parts = re.split(r"\s*(?:/|,|;|\band\b)\s*", raw, flags=re.I)
+    variants: List[str] = []
+    seen: Set[str] = set()
+    for p in parts:
+        cleaned = re.sub(r"\s+", " ", p).strip(" .,:;-")
+        if cleaned and cleaned.lower() not in seen:
+            seen.add(cleaned.lower())
+            variants.append(cleaned)
+    return variants or [raw]
+
+
+def _extract_model_structural_features(norm_text: str) -> Dict[str, Any]:
+    """Extracts generation numbers, platform SKU codes, platform families, screen sizes, and variant suffixes."""
+    gens: Set[str] = set(re.findall(r"\bgen\s*(\d{1,2})\b", norm_text))
+    skus: Set[str] = set()
+    platforms: Set[str] = set()
+    screen_sizes: Set[str] = set()
+
+    for tok in re.findall(r"[a-z0-9]+", norm_text):
+        m_plat = _PLATFORM_CODE_RE.match(tok)
+        if m_plat:
+            skus.add(tok)
+            screen_sizes.add(m_plat.group(1))
+            platforms.add(f"{m_plat.group(2)}{m_plat.group(3)}".lower())
+            gens.add(str(int(m_plat.group(3))))
+        elif re.match(r"^(?:13|14|15|16|17|18)(?:\"|inch)?$", tok):
+            screen_sizes.add(tok[:2])
+
+    return {
+        "gens": gens,
+        "skus": skus,
+        "platforms": platforms,
+        "screen_sizes": screen_sizes,
+    }
+
+
+def extract_prv_model_and_part(query: str) -> Dict[str, str]:
+    """Splits a user PRV/video query into clean model/MT query and optional component/part hint."""
+    raw = re.sub(r"\s+", " ", (query or "").strip())
+    body = re.sub(r"^(?:/prv|!prv|/tips|!tips|/kb|!kb|/search|!search)\s*", "", raw, flags=re.I).strip()
+    ht_match = re.search(r"\b(HT\d{4,10})\b", body, re.I)
+
+    tokens = re.findall(r"[A-Za-z0-9][A-Za-z0-9\-\.\+/]*", body)
+    model_tokens: List[str] = []
+    part_tokens: List[str] = []
+    for tok in tokens:
+        tl = tok.lower().strip("-.")
+        if not tl:
+            continue
+        if tl in _PRV_PART_TERMS:
+            part_tokens.append(tl)
+            continue
+        if tl in _PRV_NOISE_TERMS or tl in {"for", "of", "the", "a", "an", "my", "please", "show", "me", "find", "get", "give", "open", "play", "watch", "how", "to", "do", "i"}:
+            continue
+        model_tokens.append(tok)
+
+    model_query = " ".join(model_tokens).strip()
+    return {
+        "raw": raw,
+        "body": body,
+        "model_query": model_query or body,
+        "part_hint": " ".join(dict.fromkeys(part_tokens)),
+        "ht_id": ht_match.group(1).upper() if ht_match else "",
+    }
+
+
+def parse_prv_command(query: str) -> Optional[Dict[str, str]]:
+    """Detects explicit `/prv` or `!prv` command and returns parsed model/part fields."""
+    m = _PRV_CMD_RE.match(query or "")
+    if not m:
+        return None
+    body = (m.group(1) or "").strip()
+    parsed = extract_prv_model_and_part(body)
+    return {
+        "raw": (query or "").strip(),
+        "query": body,
+        "model_query": parsed["model_query"] if body else "",
+        "part_hint": parsed["part_hint"],
+        "ht_id": parsed["ht_id"],
+    }
 
 
 def _expand_text_aliases(text: str) -> str:
@@ -236,12 +374,13 @@ def _sha256_file(path: Path) -> str:
 _CHAT_NON_KB_TASK_RE = re.compile(
     r"(?:^\s*(?:please\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+|help\s+me\s+|i\s+want\s+you\s+to\s+|kindly\s+)*"
     r"(?:"
-    r"(?:draft|write|compose|create|prepare|craft|generate|format|send|type|make)\s+"
-    r"(?:a|an|the|me\s+a|me\s+an|us\s+a|this|one)?\s*(?:[a-z]+\s+){0,2}"
-    r"(?:e-?mail|mail|message|letter|reply|response|note|memo|announcement|invitation|"
+    r"(?:go\s+thr?ough|read|review|analy[sz]e|inspect|check|evaluate|examine|"
+    r"draft|write|compose|prepare|craft|generate|format|send|type|make|reply|respond(?:\s+to)?)\s+"
+    r"(?:a|an|the|me\s+a|me\s+an|us\s+a|this|my|customer(?:'s)?|one)?\s*(?:[a-z]+\s+){0,2}"
+    r"(?:e-?mails?|mails?|messages?|letters?|rebuttals?|complaints?|escalation\s+mails?|threads?|reply|replies|responses?|notes?|memos?|announcements?|invitations?|"
     r"cover\s+letter|resume|cv|essay|story|poem|blog|script|program|code|function|class)\b"
-    r"|(?:reply|respond)\s+to\s+(?:this|the|a|an|my|customer)\s*(?:e-?mail|mail|message|letter|ticket)?\b"
-    r"|(?:rewrite|rephrase|proofread|polish|improve|translate|summarize|summarise)\b"
+    r"|(?:reply|respond)\s+to\s+(?:this|the|a|an|my|customer(?:'s)?)\s*(?:e-?mail|mail|message|letter|ticket)?\b"
+    r"|(?:rewrite|rephrase|proofread|polish|improve|translate|summari[sz]e|summarise)\b"
     r"))"
     r"|\b(?:draft(?:ing)?\s+(?:a|an|the|this)?\s*(?:e-?mail|mail|message|letter|reply)|"
     r"(?:e-?mail|mail)\s+(?:draft|template))\b",
@@ -268,15 +407,22 @@ _CHAT_TIPS_REQUEST_ACTION_RE = re.compile(
     re.IGNORECASE,
 )
 
-_CHAT_VIDEO_WORD_RE = re.compile(
-    r"\b(?:videos?|part\s+removal\s+videos?|removal\s+videos?|replacement\s+videos?|disassembly\s+videos?|teardown\s+videos?)\b"
-    r"|\b(?:play|watch|stream)\b.{0,40}\b(?:video|videos|clip|ht\d{4,})\b",
+KB_VIDEO_INTENT_RE = re.compile(
+    r"\b(?:"
+    r"part\s+removal(?:\s+(?:videos?|guides?|clips?))?"
+    r"|(?:removal|replacement|disassembly|teardown|fru|cru|service|maintenance|hardware)\s+(?:videos?|guides?|clips?)"
+    r"|(?:remov(?:e|ing)|replac(?:e|ing)|disassembl(?:e|ing)|teardown|swap(?:ping)?)\s+(?:[a-z0-9\-]+\s+){0,3}(?:videos?|clips?)"
+    r"|(?:videos?|clips?)\s+(?:to|for|of|on)\s+(?:remov(?:e|ing)|replac(?:e|ing)|disassembl(?:e|ing)|teardown|swap(?:ping)?|open(?:ing)?|upgrad(?:e|ing))"
+    r")\b"
+    r"|\b(?:play|watch|stream)\b.{0,35}\b(?:part\s+removal|removal\s+videos?|replacement\s+videos?|disassembly\s+videos?|teardown\s+videos?|ht\d{4,})\b"
+    r"|^(?:/prv|!prv)(?:\s|$)",
     re.IGNORECASE,
 )
+_CHAT_VIDEO_WORD_RE = KB_VIDEO_INTENT_RE
 
 _CHAT_EXPLICIT_VIDEO_ACTION_RE = re.compile(
     r"\b(?:show|give|get|find|search|play|watch|include|attach|send|share|open|stream|load)\b"
-    r".{0,45}\b(?:videos?|clip)\b",
+    r".{0,45}\b(?:part\s+removal(?:\s+(?:videos?|guides?|clips?))?|(?:removal|replacement|disassembly|teardown|fru|cru)\s+(?:videos?|guides?|clips?)|ht\d{4,})\b",
     re.IGNORECASE,
 )
 
@@ -285,6 +431,14 @@ _BARE_LENOVO_VIDEO_URL_RE = re.compile(
     r"https?://[^\s]+\.(?:mp4|webm|m4v|mov|m3u8)(?:\?[^\s]*)?)\s*$",
     re.IGNORECASE,
 )
+
+
+def is_video_only_kb_entry(item: Dict[str, Any]) -> bool:
+    """Returns True for Part Removal / CRU Video catalog entries rather than troubleshooting tips."""
+    if item.get("source_type") == "video_guide":
+        return True
+    title_l = str(item.get("title") or "").strip().lower()
+    return title_l.startswith(("cru videos", "part removal video"))
 
 
 class LenovoKBService:
@@ -296,6 +450,9 @@ class LenovoKBService:
         self._last_check_ts: float = 0.0
         self._known_mt_cache: Set[str] = set()
         self._cache_db_path: Optional[str] = None
+        self._video_catalog_cache: List[Dict[str, Any]] = []
+        self._video_catalog_key: Optional[Tuple[str, int]] = None
+        self._video_catalog_version: int = 0
         self._video_cache: Dict[str, Tuple[Dict[str, Any], float]] = {}
         self._video_cache_ttl: float = 3600.0
 
@@ -845,9 +1002,12 @@ class LenovoKBService:
             mt_list: List[str] = []
             if mt_val:
                 clean_mt = mt_val.upper()
-                mt_list.append(clean_mt)
-                if clean_mt.isdigit() and len(clean_mt) == 3:
-                    mt_list.append(clean_mt.zfill(4))
+                # Skip Excel scientific-notation / date artifacts (e.g. '2100000000' from '21E9', '2026-04-28')
+                is_sci_junk = bool(re.match(r"^\d{2}0{5,}$", clean_mt)) or bool(re.match(r"^\d{4}-\d{2}-\d{2}$", clean_mt))
+                if not is_sci_junk:
+                    mt_list.append(clean_mt)
+                    if clean_mt.isdigit() and len(clean_mt) == 3:
+                        mt_list.append(clean_mt.zfill(4))
             mt_list.extend(x for x in _extract_machine_types(model_val) if x not in mt_list)
 
             ht_match = re.search(r"\b(HT\d{5,})\b", url_val, re.IGNORECASE)
@@ -1324,6 +1484,9 @@ class LenovoKBService:
                     raise
 
             self._refresh_known_mt_cache()
+            self._video_catalog_version += 1
+            self._video_catalog_cache = []
+            self._video_catalog_key = None
             self._last_check_ts = time.time()
             return {
                 "synced": True,
@@ -1358,7 +1521,7 @@ class LenovoKBService:
         q = query.strip()
         ql = q.lower()
 
-        if ql.startswith(("/tips", "/kb", "!tips", "!kb")):
+        if ql.startswith(("/tips", "/kb", "/prv", "!tips", "!kb", "!prv")):
             return True
 
         brand_terms = (
@@ -1393,12 +1556,13 @@ class LenovoKBService:
         if any(re.search(pat, q, re.IGNORECASE) for pat in model_patterns):
             return True
 
-        # Check against actual indexed Machine Types (4-6 chars like 21CB, 20S0, 0302, 10050) in SQLite
+        # Check against actual indexed Machine Types (4-6 chars like 21CB, 20S0, 0302, 10050, or 10-char MTM prefix)
         self.ensure_synced()
         if not self._known_mt_cache:
             self._refresh_known_mt_cache()
         tokens = set(re.findall(r"\b[A-Z0-9]{4,6}\b", q.upper()))
-        if tokens & self._known_mt_cache:
+        mt_prefixes = set(_extract_machine_types(q))
+        if (tokens | mt_prefixes) & self._known_mt_cache:
             return True
 
         return False
@@ -1417,19 +1581,26 @@ class LenovoKBService:
         q = query.strip()
         ql = q.lower()
 
+        if re.match(r"^(?:/prv|!prv)(?:\s|$)", ql):
+            return {"show_tips": False, "show_video": True}
+
         explicit_cmd = bool(re.match(r"^(?:/tips|/kb|!tips|!kb)(?:\s|$)", ql))
-        query_body = re.sub(r"^(?:/tips|/kb|!tips|!kb)\s*", "", q, flags=re.IGNORECASE).strip()
-        is_non_kb_task = (not explicit_cmd) and bool(_CHAT_NON_KB_TASK_RE.search(q))
+        scope = extract_user_instruction_scope(q)
+        scoped_q = scope["instruction_text"] if (not explicit_cmd and scope["has_pasted_body"]) else q
+        query_body = re.sub(r"^(?:/tips|/kb|!tips|!kb)\s*", "", scoped_q, flags=re.IGNORECASE).strip()
+        is_non_kb_task = (not explicit_cmd) and (
+            scope["is_email_or_review_task"] or bool(_CHAT_NON_KB_TASK_RE.search(scoped_q))
+        )
 
         has_lenovo_ctx = (
             explicit_cmd
-            or self.detect_lenovo_intent(query_body or q)
-            or bool(re.search(r"\b(?:part\s+removal|ht\d{4,}|fru|cru)\b|support\.lenovo\.com", q, re.IGNORECASE))
+            or self.detect_lenovo_intent(query_body or scoped_q)
+            or bool(re.search(r"\b(?:part\s+removal|ht\d{4,}|fru|cru)\b|support\.lenovo\.com", scoped_q, re.IGNORECASE))
         )
 
-        # Video intent: requires explicit request for a video (or bare Lenovo video/solution URL) + Lenovo context
+        # Video intent: requires explicit request for a part-removal/hardware video (or bare Lenovo video URL)
         if is_non_kb_task:
-            wants_video = bool(_CHAT_EXPLICIT_VIDEO_ACTION_RE.search(q)) and has_lenovo_ctx
+            wants_video = bool(_CHAT_EXPLICIT_VIDEO_ACTION_RE.search(scoped_q)) and has_lenovo_ctx
         else:
             wants_video = (
                 bool(_CHAT_VIDEO_WORD_RE.search(query_body))
@@ -1438,8 +1609,8 @@ class LenovoKBService:
 
         # Known Tips / KB intent: requires /tips /kb command or explicit request for tips/known issues/KB
         if is_non_kb_task:
-            wants_tips = bool(_CHAT_TIPS_REQUEST_ACTION_RE.search(q)) and (
-                bool(_CHAT_EXPLICIT_TIPS_PHRASE_RE.search(q)) or has_lenovo_ctx
+            wants_tips = bool(_CHAT_TIPS_REQUEST_ACTION_RE.search(scoped_q)) and (
+                bool(_CHAT_EXPLICIT_TIPS_PHRASE_RE.search(scoped_q)) or has_lenovo_ctx
             )
         elif explicit_cmd:
             # If user invoked /tips specifically for a video without asking for tips/issues, show only the video
@@ -1460,19 +1631,23 @@ class LenovoKBService:
             "show_video": bool(wants_video),
         }
 
-    def _tokenize_query(self, query: str) -> Tuple[List[str], List[str], List[str]]:
+    def _tokenize_query(self, query: str, strip_prv_noise: bool = False) -> Tuple[List[str], List[str], List[str]]:
         """Returns (expanded_terms, exact_codes, mt_tokens)."""
-        clean_q = re.sub(r"^(?:/tips|/kb|!tips|!kb|/search|!search)\s+", "", query.strip(), flags=re.IGNORECASE)
+        clean_q = re.sub(r"^(?:/tips|/kb|/prv|!tips|!kb|!prv|/search|!search)\s+", "", query.strip(), flags=re.IGNORECASE)
+        clean_q = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\s+gen\b", r"Gen \1", clean_q, flags=re.IGNORECASE)
         mts = _extract_machine_types(clean_q)
-        raw_tokens = re.findall(r"[A-Za-z0-9][A-Za-z0-9\-\_\/\.]{1,}", clean_q)
+        raw_tokens = re.findall(r"[A-Za-z0-9][A-Za-z0-9\-\_\/\.]*", clean_q)
 
         exact_codes: List[str] = []
         search_terms: List[str] = []
         seen: Set[str] = set()
+        noise_set = (_STOPWORDS | _PRV_NOISE_TERMS) if strip_prv_noise else _STOPWORDS
 
         for tok in raw_tokens:
             tl = tok.lower().strip("-_/.")
-            if not tl or tl in _STOPWORDS:
+            if not tl or tl in noise_set:
+                continue
+            if len(tl) == 1 and not tl.isdigit():
                 continue
             if re.search(r"\d", tok) and len(tok) >= 3:
                 if tok.upper() not in exact_codes:
@@ -1484,7 +1659,7 @@ class LenovoKBService:
                 if exp not in seen:
                     seen.add(exp)
                     search_terms.append(exp)
-            # Also expand compact forms like Gen2 -> Gen, 2
+            # Also expand compact forms like Gen2 / G2 -> Gen, 2
             m_gen = re.match(r"^(?:gen|g)(\d+)$", tl)
             if m_gen:
                 num = m_gen.group(1)
@@ -1494,6 +1669,370 @@ class LenovoKBService:
                         search_terms.append(g_tok)
 
         return search_terms, exact_codes, mts
+
+    def _get_video_catalog(self) -> List[Dict[str, Any]]:
+        """Returns cached list of all video_guide rows from SQLite (<1ms warm) to guarantee 100% recall."""
+        self.ensure_synced()
+        cur_path = str(db.db_path)
+        cache_key = (cur_path, self._video_catalog_version)
+        if self._video_catalog_cache and self._video_catalog_key == cache_key:
+            return self._video_catalog_cache
+        rows = db._fetchall_sync(
+            "SELECT * FROM kb_entries WHERE source_type = 'video_guide' ORDER BY row_number ASC"
+        )
+        self._video_catalog_cache = rows
+        self._video_catalog_key = cache_key
+        return rows
+
+    def _lookup_psref_prv_hints(
+        self,
+        raw_query: str,
+        model_query: str,
+        mts: List[str],
+        psref_lookup_fn: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """Resolves MTM/MT or exact PSREF product names against local psref_cache (or optional live PSREF)."""
+        bridged_mts: Set[str] = set()
+        bridged_models: List[str] = []
+        psref_info: Optional[Dict[str, Any]] = None
+
+        # Check explicit 10-char MTMs and 4-char MTs in local psref_cache
+        cand_codes: List[str] = []
+        for m in _MTM_REGEX.findall(raw_query or ""):
+            mu = m.upper()
+            if any(c.isdigit() for c in mu) and any(c.isalpha() for c in mu):
+                cand_codes.append(mu)
+        for mt in mts:
+            if mt not in cand_codes:
+                cand_codes.append(mt)
+
+        try:
+            for code in cand_codes[:3]:
+                row = db._fetchone_sync(
+                    "SELECT code, product_name, payload_json FROM psref_cache WHERE UPPER(code) = ?",
+                    (code,),
+                )
+                if row:
+                    try:
+                        payload = json.loads(row.get("payload_json") or "{}")
+                    except Exception:
+                        payload = {}
+                    pname = str(payload.get("product_name") or row.get("product_name") or "").strip()
+                    mt_val = str(payload.get("machine_type") or code[:4]).upper()
+                    if mt_val:
+                        bridged_mts.add(mt_val)
+                    if pname and pname not in bridged_models:
+                        bridged_models.append(pname)
+                    psref_info = {"code": code, "machine_type": mt_val, "product_name": pname}
+                    break
+
+            # Also reverse-match model query against cached PSREF product names (e.g. 'IdeaPad Slim 5 14AKP10' -> MT '83HX')
+            if not psref_info and model_query and len(model_query.strip()) >= 5:
+                mq_norm = _normalize_model_text(model_query)
+                cached_rows = db._fetchall_sync(
+                    "SELECT code, product_name, payload_json FROM psref_cache WHERE product_name != '' LIMIT 100"
+                )
+                for crow in cached_rows:
+                    cname = str(crow.get("product_name") or "").strip()
+                    cnorm = _normalize_model_text(cname)
+                    if cnorm and (mq_norm == cnorm or mq_norm in cnorm or cnorm in mq_norm):
+                        try:
+                            payload = json.loads(crow.get("payload_json") or "{}")
+                        except Exception:
+                            payload = {}
+                        mt_val = str(payload.get("machine_type") or str(crow.get("code") or "")[:4]).upper()
+                        if mt_val:
+                            bridged_mts.add(mt_val)
+                        psref_info = {"code": crow.get("code", ""), "machine_type": mt_val, "product_name": cname}
+                        break
+        except Exception:
+            pass
+
+        # Optional live PSREF bridge when an MT/MTM was supplied without cache hit
+        if not psref_info and psref_lookup_fn and cand_codes:
+            try:
+                live = psref_lookup_fn(cand_codes[0])
+                if live and live.get("found"):
+                    pname = str(live.get("product_name") or "").strip()
+                    mt_val = str(live.get("machine_type") or cand_codes[0][:4]).upper()
+                    if mt_val:
+                        bridged_mts.add(mt_val)
+                    if pname:
+                        bridged_models.append(pname)
+                    psref_info = {"code": cand_codes[0], "machine_type": mt_val, "product_name": pname}
+            except Exception:
+                pass
+
+        return {
+            "mts": sorted(bridged_mts),
+            "models": bridged_models,
+            "psref_info": psref_info,
+        }
+
+    def _score_video_row(
+        self,
+        row: Dict[str, Any],
+        model_query: str,
+        mts: List[str],
+        bridged_mts: List[str],
+        bridged_models: List[str],
+        ht_id: str = "",
+        extra_codes: Optional[List[str]] = None,
+    ) -> Tuple[float, bool, str]:
+        """
+        Scores a single `video_guide` entry strictly by variant-level model match, exact MT/HT,
+        generation alignment, and suffix/platform specificity.
+        Returns (score, is_exact_match, match_reason).
+        """
+        score = 0.0
+        is_exact = False
+        match_reason = "Closest Model Match"
+
+        row_ht = str(row.get("issue_code") or "").upper()
+        mt_u = str(row.get("machine_types") or "").upper()
+        mt_tokens = {tok.strip() for tok in re.split(r"[,;\s]+", mt_u) if tok.strip()}
+        model_names_str = str(row.get("model_names") or "")
+
+        if ht_id and row_ht == ht_id.upper():
+            return 350.0, True, "Exact Solution ID"
+
+        mt_hit = False
+        for mt in mts:
+            mtu = mt.upper()
+            if mtu in mt_tokens or (mtu.isdigit() and len(mtu) in (3, 4) and mtu.zfill(4) in mt_tokens):
+                score += 220.0
+                mt_hit = True
+                is_exact = True
+                match_reason = "Exact Machine Type"
+
+        for bmt in bridged_mts:
+            bmu = bmt.upper()
+            if bmu not in [m.upper() for m in mts] and bmu in mt_tokens:
+                score += 195.0
+                mt_hit = True
+                is_exact = True
+                match_reason = "PSREF MT Bridge"
+
+        for ec in (extra_codes or []):
+            ecu = ec.upper()
+            if ecu in mt_tokens:
+                score += 190.0
+                mt_hit = True
+                is_exact = True
+                match_reason = "Exact Machine Type"
+
+        variants = _split_model_variants(model_names_str)
+        query_cands = [model_query] + [bm for bm in bridged_models if bm and bm.lower() != model_query.lower()]
+
+        best_var_score = 0.0
+        best_var_exact = False
+        best_var_reason = match_reason
+
+        _CHASSIS_MODIFIERS = (
+            "t14s", "x13s", "p14s", "p16s", "p16v", "slim", "pro", "extreme",
+            "fold", "yoga", "2-in-1", "snapdragon", "detachable", "tablet",
+            "chromebook", "essential", "tower", "sff", "tiny", "aio",
+        )
+        _SERIES_HEAD_RE = re.compile(r"\b([txlepm]\d{1,3}[a-z]?|x1|x1c|loq|legion|yoga|slim|thinkbook|thinkpad|ideapad|thinkcentre|ideacentre|thinkstation|v\d{2,3})\b", re.I)
+
+        for qc_idx, q_str in enumerate(query_cands):
+            q_norm = _normalize_model_text(q_str)
+            if not q_norm:
+                continue
+            q_feat = _extract_model_structural_features(q_norm)
+            q_tokens = [t for t in re.findall(r"[a-z0-9\-]+", q_norm) if t not in {"lenovo"}]
+            # Strip trailing punctuation from tokens and collect meaningful model tokens (preserve single digits!)
+            q_tokens = [t.strip("-") for t in q_tokens if t.strip("-")]
+            if not q_tokens:
+                continue
+            q_distinct = [t for t in q_tokens if t not in {"thinkpad", "ideapad", "thinkbook", "thinkcentre", "ideacentre", "thinkstation", "intel", "amd"}]
+            q_series = {m.group(1).lower() for m in _SERIES_HEAD_RE.finditer(q_norm)}
+
+            # Slight preference for direct query string over bridged fallback string
+            q_weight = 1.0 if qc_idx == 0 else 0.85
+
+            for var in variants:
+                v_norm = _normalize_model_text(var)
+                if not v_norm:
+                    continue
+                v_feat = _extract_model_structural_features(v_norm)
+                v_tokens = [t.strip("-") for t in re.findall(r"[a-z0-9\-]+", v_norm) if t.strip("-") and t.strip("-") != "lenovo"]
+                v_token_set = set(v_tokens)
+                v_series = {m.group(1).lower() for m in _SERIES_HEAD_RE.finditer(v_norm)}
+
+                v_score = 0.0
+                v_exact = False
+                v_reason = match_reason
+
+                if v_norm == q_norm:
+                    v_score += 240.0
+                    v_exact = True
+                    v_reason = "Exact Model Match"
+                elif len(q_norm) >= 3 and re.search(rf"(?<![a-z0-9]){re.escape(q_norm)}(?![a-z0-9])", v_norm):
+                    v_score += 75.0
+
+                matched_q = 0
+                matched_distinct = 0
+                for qt in q_tokens:
+                    is_hit = (qt in v_token_set) or bool(re.search(rf"(?<![a-z0-9]){re.escape(qt)}(?![a-z0-9])", v_norm))
+                    if is_hit:
+                        matched_q += 1
+                        is_dist = qt in q_distinct
+                        if is_dist:
+                            matched_distinct += 1
+                        v_score += 28.0 if is_dist else 16.0
+                    elif qt in v_norm and len(qt) >= 4:
+                        # Substring match only for long alphanumeric SKUs, reduced credit
+                        matched_q += 1
+                        v_score += 8.0
+
+                if q_tokens:
+                    cov = matched_q / len(q_tokens)
+                    v_score += cov * 45.0
+                if q_distinct and matched_distinct == 0 and not mt_hit:
+                    # Skip unrelated brand-only matches (e.g. 'ThinkPad P1' matching only 'ThinkPad')
+                    v_score -= 40.0
+
+                # Exact & conflicting generation checks
+                if q_feat["gens"]:
+                    if q_feat["gens"] & v_feat["gens"]:
+                        v_score += 58.0
+                    elif v_feat["gens"]:
+                        v_score -= 80.0
+                    else:
+                        v_score -= 12.0
+
+                # Screen-size checks (13/14/15/16)
+                if q_feat["screen_sizes"] and v_feat["screen_sizes"]:
+                    if q_feat["screen_sizes"] & v_feat["screen_sizes"]:
+                        v_score += 24.0
+                    else:
+                        v_score -= 32.0
+
+                # Exact platform SKU & platform-generation family checks (e.g. 15IRX9 vs 15IRX10, 16IAH7 vs 15IAH7)
+                if q_feat["skus"]:
+                    if q_feat["skus"] & v_feat["skus"]:
+                        v_score += 115.0
+                    elif q_feat["platforms"] & v_feat["platforms"]:
+                        v_score += 55.0
+                    elif v_feat["skus"]:
+                        v_score -= 42.0
+
+                # Chassis modifier & s-variant strictness (T14 vs T14s, P14 vs P14s, Yoga vs 2-in-1, Snapdragon)
+                for mod in _CHASSIS_MODIFIERS:
+                    q_has = (mod in q_tokens) or bool(re.search(rf"\b{re.escape(mod)}\b", q_norm))
+                    v_has = (mod in v_tokens) or bool(re.search(rf"\b{re.escape(mod)}\b", v_norm))
+                    if v_has and not q_has:
+                        v_score -= 42.0 if mod in ("t14s", "x13s", "p14s", "p16s", "p16v", "snapdragon") else 24.0
+                    elif q_has and not v_has:
+                        v_score -= 45.0
+
+                # Penalize any candidate missing the requested primary series code (e.g. 'T14' missing in 'P15v Gen 3' or '500w Gen 3')
+                _BRAND_ONLY = {"thinkpad", "ideapad", "thinkbook", "thinkcentre", "ideacentre", "thinkstation"}
+                q_codes = q_series - _BRAND_ONLY
+                v_codes = v_series - _BRAND_ONLY
+                if q_codes and not (q_codes & v_codes):
+                    v_score -= 160.0
+
+                # Prefer exact/tight variants over verbose multi-modifier names
+                extra_tokens = max(0, len(v_token_set - set(q_tokens)))
+                v_score -= extra_tokens * 2.5
+
+                # Determine whether this variant truly satisfies an exact model match
+                all_distinct_ok = bool(q_distinct) and (matched_distinct == len(q_distinct))
+                gen_ok = (not q_feat["gens"]) or bool(q_feat["gens"] & v_feat["gens"])
+                if not v_exact and all_distinct_ok and cov >= 1.0 and gen_ok and extra_tokens <= 2:
+                    v_exact = True
+                    v_reason = "Exact Model Match"
+
+                weighted = v_score * q_weight
+                if weighted > best_var_score or (v_exact and not best_var_exact and weighted >= best_var_score - 5):
+                    best_var_score = weighted
+                    best_var_exact = v_exact
+                    if not mt_hit:
+                        best_var_reason = v_reason
+
+        total_score = score + best_var_score
+        return total_score, (is_exact or best_var_exact), best_var_reason
+
+    def search_part_removal_videos(
+        self,
+        query: str,
+        limit: int = 8,
+        min_score: float = 15.0,
+        psref_lookup_fn: Optional[Any] = None,
+        part_hint: str = "",
+    ) -> List[Dict[str, Any]]:
+        """
+        Dedicated high-precision Part Removal Video search over all indexed video guides.
+        Bridges MT/MTM codes via PSREF, separates part keywords from model queries, and scores
+        individual model variants to avoid wrong-model or wrong-generation cross-matches.
+        """
+        catalog = self._get_video_catalog()
+        raw = (query or "").strip()
+        if not raw:
+            return [
+                {
+                    **self._row_to_dict(r, score=10.0),
+                    "exact_match": False,
+                    "match_reason": "Catalog Browse",
+                    "part_hint": part_hint.strip(),
+                }
+                for r in catalog[:limit]
+            ]
+
+        parsed = extract_prv_model_and_part(raw)
+        model_query = parsed["model_query"]
+        ht_id = parsed["ht_id"]
+        effective_part = (part_hint or parsed["part_hint"]).strip()
+        mts = _extract_machine_types(raw)
+        _, exact_codes, _ = self._tokenize_query(model_query or raw, strip_prv_noise=True)
+
+        # Look up psref_cache hints (first offline; invoke live PSREF only if MT/MTM didn't hit cache/catalog)
+        bridge = self._lookup_psref_prv_hints(raw, model_query, mts, psref_lookup_fn=None)
+        results: List[Tuple[Dict[str, Any], float, bool, str]] = []
+
+        for r in catalog:
+            sc, is_ex, reason = self._score_video_row(
+                r,
+                model_query=model_query,
+                mts=mts,
+                bridged_mts=bridge["mts"],
+                bridged_models=bridge["models"],
+                ht_id=ht_id,
+                extra_codes=exact_codes,
+            )
+            if sc >= min_score:
+                results.append((r, sc, is_ex, reason))
+
+        # If query contained an unknown MT/MTM with no catalog hit yet, bridge via live PSREF if allowed
+        if psref_lookup_fn and not any(ex for _, _, ex, _ in results) and (mts or _MTM_REGEX.search(raw)):
+            bridge_live = self._lookup_psref_prv_hints(raw, model_query, mts, psref_lookup_fn=psref_lookup_fn)
+            if bridge_live.get("mts") or bridge_live.get("models"):
+                results = []
+                for r in catalog:
+                    sc, is_ex, reason = self._score_video_row(
+                        r,
+                        model_query=model_query,
+                        mts=mts,
+                        bridged_mts=bridge_live["mts"],
+                        bridged_models=bridge_live["models"],
+                        ht_id=ht_id,
+                        extra_codes=exact_codes,
+                    )
+                    if sc >= min_score:
+                        results.append((r, sc, is_ex, reason))
+
+        results.sort(key=lambda tup: (-int(tup[2]), -tup[1], str(tup[0].get("model_names") or "")))
+        out: List[Dict[str, Any]] = []
+        for r, sc, is_ex, reason in results[:limit]:
+            d = self._row_to_dict(r, score=sc)
+            d["exact_match"] = bool(is_ex)
+            d["match_reason"] = reason
+            if effective_part:
+                d["part_hint"] = effective_part
+            out.append(d)
+        return out
 
     def _row_to_dict(self, row: Dict[str, Any], score: float = 0.0) -> Dict[str, Any]:
         def parse_json_list(raw: Any) -> List[Any]:
@@ -1555,7 +2094,10 @@ class LenovoKBService:
         """
         self.ensure_synced()
 
-        clean_query = re.sub(r"^(?:/tips|/kb|!tips|!kb|/search|!search)\s+", "", (query or "").strip(), flags=re.IGNORECASE)
+        if source_type == "video_guide" and not (segment and segment != "all") and not confirmed_only:
+            return self.search_part_removal_videos(query=query, limit=limit, min_score=min_score)
+
+        clean_query = re.sub(r"^(?:/tips|/kb|/prv|!tips|!kb|!prv|/search|!search)\s+", "", (query or "").strip(), flags=re.IGNORECASE)
         terms, exact_codes, mts = self._tokenize_query(clean_query)
 
         filter_clauses = []
@@ -1601,7 +2143,7 @@ class LenovoKBService:
                         f"WHERE kb_entries_fts MATCH ?{where_extra} "
                         "ORDER BY rank_score ASC LIMIT ?"
                     )
-                    fts_rows = db._fetchall_sync(fts_sql, tuple([fts_match] + filter_params + [max(40, limit * 5)]))
+                    fts_rows = db._fetchall_sync(fts_sql, tuple([fts_match] + filter_params + [max(100, limit * 10)]))
                     for r in fts_rows:
                         raw_bm25 = abs(float(r.get("rank_score") or 0.0))
                         candidates[r["id"]] = (r, min(40.0, raw_bm25 * 2.5))
@@ -1609,7 +2151,7 @@ class LenovoKBService:
                     logger.debug(f"[LenovoKBService] FTS query notice: {exc}")
 
         # 2. Exact code / model token LIKE sweep (catches hyphenated SKUs & 4-char MTs)
-        like_tokens = list(dict.fromkeys(mts + exact_codes + [t.upper() for t in terms if len(t) >= 4]))[:8]
+        like_tokens = list(dict.fromkeys(mts + exact_codes + [t.upper() for t in terms if len(t) >= 4]))[:10]
         if like_tokens:
             like_clauses = " OR ".join("UPPER(e.search_blob) LIKE ?" for _ in like_tokens)
             like_params = [f"%{tk}%" for tk in like_tokens]
@@ -1617,7 +2159,7 @@ class LenovoKBService:
                 f"SELECT e.* FROM kb_entries e WHERE ({like_clauses}){where_extra} LIMIT ?"
             )
             try:
-                like_rows = db._fetchall_sync(like_sql, tuple(like_params + filter_params + [max(40, limit * 5)]))
+                like_rows = db._fetchall_sync(like_sql, tuple(like_params + filter_params + [max(100, limit * 10)]))
                 for r in like_rows:
                     if r["id"] not in candidates:
                         candidates[r["id"]] = (r, 5.0)
@@ -1626,8 +2168,8 @@ class LenovoKBService:
 
         # 3. Domain-Specific Hybrid Re-Ranking
         scored_results: List[Dict[str, Any]] = []
-        phrase_l = clean_query.lower()
-        meaningful_terms = [t for t in terms if len(t) >= 2]
+        phrase_l = _normalize_model_text(clean_query)
+        meaningful_terms = [t for t in terms if len(t) >= 2 or t.isdigit()]
         raw_words = [w.lower() for w in re.findall(r"[A-Za-z0-9\-]+", clean_query)]
         bigrams = [f"{raw_words[i]} {raw_words[i + 1]}" for i in range(len(raw_words) - 1)]
         req_gens = set(re.findall(r"\bgen\s*(\d+)\b|\bg(\d+)\b", phrase_l))
@@ -1642,7 +2184,13 @@ class LenovoKBService:
         if re.search(r"\bideapad\s*slim\s*5\b|\bslim\s*5\b", phrase_l):
             family_aliases.extend(["slim 5", "ips5"])
 
-        is_video_intent = bool(re.search(r"\b(video|videos|removal|remove|disassembl\w*|teardown|replace\w*|cru)\b", phrase_l))
+        is_video_intent = bool(KB_VIDEO_INTENT_RE.search(clean_query))
+        _KB_SERIES_RE = re.compile(
+            r"\b([txlepm]\d{1,3}[a-z]?|x1|x1c|loq|legion|yoga|slim|v\d{2,3})\b",
+            re.IGNORECASE,
+        )
+        _KB_BRAND_SKIP = {"thinkpad", "ideapad", "thinkbook", "thinkcentre", "ideacentre", "thinkstation"}
+        req_series_codes = {m.group(1).lower() for m in _KB_SERIES_RE.finditer(phrase_l)} - _KB_BRAND_SKIP
 
         for _, (row, base_bm25) in candidates.items():
             score = base_bm25
@@ -1677,26 +2225,40 @@ class LenovoKBService:
                 elif ec.lower() in blob_l:
                     score += 18.0
 
-            # Term coverage ratio across title / models / resolution
+            # Term coverage ratio across title / models / resolution (avoid substring matches on short numeric tokens)
             if meaningful_terms:
                 matched_cnt = 0
                 for t in meaningful_terms:
-                    if t in model_l or t in title_l:
+                    is_short = len(t) <= 2 or t.isdigit()
+                    hdr_combo = f"{title_l} {model_l}"
+                    exact_hdr = bool(re.search(rf"\b{re.escape(t)}\b", hdr_combo))
+                    in_hdr = exact_hdr if is_short else (t in model_l or t in title_l)
+                    if in_hdr:
                         score += 14.0
-                        if re.search(rf"\b{re.escape(t)}\b", f"{title_l} {model_l}"):
+                        if exact_hdr:
                             score += 12.0
                         matched_cnt += 1
-                    elif t in symp_l or t in res_l or t in rc_l:
-                        score += 7.0
-                        matched_cnt += 1
-                    elif t in blob_l:
-                        score += 3.0
-                        matched_cnt += 1
+                    else:
+                        body_combo = f"{symp_l} {res_l} {rc_l}"
+                        in_body = bool(re.search(rf"\b{re.escape(t)}\b", body_combo)) if is_short else (t in symp_l or t in res_l or t in rc_l)
+                        if in_body:
+                            score += 7.0
+                            matched_cnt += 1
+                        elif not is_short and t in blob_l:
+                            score += 3.0
+                            matched_cnt += 1
                 coverage = matched_cnt / max(1, len(meaningful_terms))
                 score += coverage * 20.0
 
-            # Bigram & family phrase matching + generation specificity
+            # Bigram & family phrase matching + generation + series specificity
             hdr_text = f"{title_l} {model_l}"
+            if req_series_codes:
+                row_series_codes = {m.group(1).lower() for m in _KB_SERIES_RE.finditer(hdr_text)} - _KB_BRAND_SKIP
+                if row_series_codes:
+                    if req_series_codes & row_series_codes:
+                        score += 24.0
+                    elif not (set(mts) & set(re.split(r"[,;\s]+", mt_u))):
+                        score -= 42.0
             for bg in bigrams:
                 if len(bg) >= 4 and bg in hdr_text:
                     score += 18.0
@@ -2291,11 +2853,6 @@ def _score_video_match(video: Dict[str, Any], query_hint: str) -> float:
     return score
 
 
-KB_VIDEO_INTENT_RE = re.compile(
-    r"\b(?:video|videos|clip|clips|part\s+removal\s+video|removal\s+video|replacement\s+video|disassembly\s+video|teardown\s+video)\b"
-    r"|\b(?:play|watch|stream)\b.{0,40}\b(?:video|videos|clip|ht\d{4,})\b",
-    re.IGNORECASE,
-)
 LENOVO_SOLUTION_URL_RE = re.compile(
     r"https?://(?:pc)?support\.lenovo\.com/[^\s\)\"'>]+/solutions/(HT\d{4,})",
     re.IGNORECASE,
@@ -2397,6 +2954,15 @@ def extract_kb_video_meta_from_text(
 ) -> Optional[Dict[str, Any]]:
     """Extracts persisted video bundle metadata from saved assistant markdown only when a video was requested."""
     txt = content or ""
+    if not txt or (
+        "kb_video_meta:" not in txt
+        and "lenovo.com" not in txt.lower()
+        and "youtu" not in txt.lower()
+        and ".mp4" not in txt.lower()
+        and ".webm" not in txt.lower()
+    ):
+        return None
+
     m = KB_VIDEO_META_COMMENT_RE.search(txt)
     if m:
         try:

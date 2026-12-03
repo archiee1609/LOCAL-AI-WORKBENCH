@@ -166,7 +166,7 @@ export const PowerChatPage: React.FC<PowerChatPageProps> = ({
   const [temperature, setTemperature] = useState(0.7);
   const [contextLength, setContextLength] = useState(8192);
   const [systemPrompt, setSystemPrompt] = useState(
-    'You are Isotope, an AI companion and all-in-one expert assistant capable of general reasoning, coding, writing formal reports, and analyzing data. Be precise, helpful, and structured.'
+    'You are LenAI (Your Intelligence. Your Way), an all-in-one expert assistant capable of general reasoning, coding, writing formal reports, and analyzing data. Be precise, helpful, and structured.'
   );
 
   // Modals & Panels
@@ -923,11 +923,13 @@ export const PowerChatPage: React.FC<PowerChatPageProps> = ({
         <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-5">
           {messages.length === 0 && !streamingContent && (
             <div className="my-auto max-w-2xl mx-auto flex flex-col items-center justify-center text-center gap-4 py-8">
-              <div className="w-16 h-16 rounded-3xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shadow-xs">
-                <Sparkles size={32} />
-              </div>
+              <img
+                src="/icons/logo-sm.png"
+                alt="LenAI Logo"
+                className="w-16 h-16 rounded-full object-cover ring-2 ring-red-500/35 shadow-sm"
+              />
               <div>
-                <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Isotope - AI Companion</h2>
+                <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">LenAI – Your Intelligence. Your Way</h2>
                 <p className="text-xs text-slate-500 mt-1 max-w-md leading-relaxed">
                   Your local-first, all-in-one workstation. Chat, generate images with ComfyUI, compile formal executive reports, and run coding tasks offline.
                 </p>

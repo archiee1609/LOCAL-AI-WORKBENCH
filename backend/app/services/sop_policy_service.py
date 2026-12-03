@@ -23,6 +23,7 @@ from pypdf import PdfReader
 from app.core.config import settings
 from app.core.logging import logger
 from app.database.connection import db
+from app.services.context_router import extract_user_instruction_scope
 
 _SUPPORTED_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt", ".md", ".docx", ".csv", ".xlsx"}
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
@@ -31,7 +32,13 @@ _STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does", "for", "from",
     "give", "how", "i", "in", "is", "it", "me", "my", "of", "on", "or", "please", "show",
     "tell", "that", "the", "this", "to", "what", "when", "where", "which", "who", "why",
-    "with", "about", "explain", "check", "lenovo", "process",
+    "with", "about", "explain", "check", "lenovo", "process", "work", "terms",
+}
+
+_SEARCH_TAXONOMY_STOPWORDS = {
+    "sop", "sops", "policy", "policies", "guideline", "guidelines",
+    "procedure", "procedures", "protocol", "protocols", "document",
+    "handling", "process", "processes", "rules", "rule",
 }
 
 _SOP_SYNONYMS: Dict[str, Tuple[str, ...]] = {
@@ -41,7 +48,7 @@ _SOP_SYNONYMS: Dict[str, Tuple[str, ...]] = {
     "rps": ("restricted", "party", "screening", "sanctions", "export"),
     "adp": ("accidental", "damage", "protection"),
     "pixel": ("dead", "bright", "dark", "sub-pixel", "lcd", "display"),
-    "battery": ("batteries", "stylus", "digitizer", "pen", "12", "months", "warranty"),
+    "battery": ("batteries", "stylus", "digitizer", "pen"),
     "escalation": ("escalate", "l1", "l1.5", "l2", "flowchart"),
     "phonetic": ("email", "verification", "confirm"),
     "cancellation": ("cancel", "case", "creation"),
@@ -49,19 +56,28 @@ _SOP_SYNONYMS: Dict[str, Tuple[str, ...]] = {
 
 _EXPLICIT_SOP_CMD_RE = re.compile(r"^(?:/sop|/policy|!sop|!policy)\s*(.*)$", re.I | re.S)
 
-_EXPLICIT_POLICY_PHRASES = (
-    "sop", "sops", "standard operating procedure", "policy", "policies",
-    "dead pixel", "bright pixel", "sub-pixel", "pixel defect",
-    "battery policy", "battery warranty", "adp", "accidental damage protection",
-    "warranty policy", "warranty terms", "warranty agreement", "warranty period",
-    "restricted party", "rps", "call logging", "lfr", "les",
-    "phonetic verification", "case creation", "case cancellation", "cancel a case",
-    "email id change", "email modification", "change email id", "modify email",
-    "technical escalation", "escalation handling", "l1.5", "cec l2", "cec l1",
+_STRICT_SOP_CUE_RE = re.compile(
+    r"\b(?:sops?|standard\s+operating\s+procedures?|polic(?:y|ies)|guidelines?|protocols?|procedures?|workflow\s+rules?)\b",
+    re.I,
 )
 
-_SOP_EXCLUSION_CMDS = ("/code", "/pull", "/install", "/image", "/report", "/tips", "/kb", "/psref", "/search", "!code", "!pull", "!tips", "!kb")
-_EMAIL_DRAFT_RE = re.compile(r"\b(?:draft|write|compose|prepare|create)\b.{0,28}\b(?:email|mail|reply|response)\b", re.I)
+_EXPLICIT_PROCESS_SOP_RE = re.compile(
+    r"\b(?:"
+    r"(?:cec|call\s+logging|technical\s+escalation|escalation|phonetic\s+verification|case\s+creation|case\s+cancellation|email\s+id\s+change|restricted\s+party\s+screening)\s+"
+    r"(?:sop|process|policy|guideline|workflow)"
+    r"|restricted\s+party\s+screening"
+    r"|call\s+logging\s+process(?:\s+for\s+(?:lfr|les))?"
+    r"|(?:lfr|les)\s+call\s+logging\s+process"
+    r")\b",
+    re.I,
+)
+
+_SOP_DYNAMIC_CUE_RE = re.compile(
+    r"\b(?:rules?|eligibility|threshold|matrix|screening|checklist|verification\s+process)\b",
+    re.I,
+)
+
+_SOP_EXCLUSION_CMDS = ("/code", "/pull", "/install", "/image", "/report", "/tips", "/kb", "/psref", "/prv", "/search", "!code", "!pull", "!tips", "!kb", "!prv")
 
 
 def _clean_text(text: str) -> str:
@@ -436,8 +452,9 @@ class SOPPolicyService:
 
     def detect_chat_sop_intent(self, prompt: str) -> Dict[str, Any]:
         """
-        Strictly determines whether the user asked for an SOP, process, or policy from `SOPs & Policies`.
-        Never triggers on generic prompts or email drafting unless SOP/policy lookup is explicitly requested.
+        Strictly determines whether the user explicitly asked for an SOP, process, or policy
+        from `SOPs & Policies`. Never triggers on wireless/troubleshooting substring matches,
+        general hardware questions, or pasted email review/reply tasks unless explicitly requested.
         """
         cleaned = re.sub(r"\s+", " ", (prompt or "").strip())
         if not cleaned:
@@ -452,27 +469,154 @@ class SOPPolicyService:
         if low.startswith(_SOP_EXCLUSION_CMDS):
             return {"show_sop": False, "explicit": False, "query": ""}
 
-        # Never inject SOPs unprompted when drafting emails unless explicit SOP/policy wording is included
-        if _EMAIL_DRAFT_RE.search(cleaned) and not any(k in low for k in ("sop", "policy", "policies", "guideline")):
+        # Scope email/document review & drafting tasks to the user's own top-level instruction
+        scope = extract_user_instruction_scope(prompt)
+        eval_text = re.sub(r"\s+", " ", (scope["instruction_text"] or "").strip()) if scope["has_pasted_body"] else cleaned
+
+        if scope["is_email_or_review_task"]:
+            if _STRICT_SOP_CUE_RE.search(eval_text):
+                return {"show_sop": True, "explicit": False, "query": eval_text}
             return {"show_sop": False, "explicit": False, "query": ""}
 
-        # Explicit SOP / Policy phrase match
-        if any(phrase in low for phrase in _EXPLICIT_POLICY_PHRASES):
-            return {"show_sop": True, "explicit": False, "query": cleaned}
+        # Explicit whole-word SOP / policy / guideline / named workflow ask
+        if _STRICT_SOP_CUE_RE.search(eval_text) or _EXPLICIT_PROCESS_SOP_RE.search(eval_text):
+            return {"show_sop": True, "explicit": False, "query": eval_text}
 
-        # Dynamic check against indexed SOP titles (e.g. any newly added file in SOPs & Policies)
-        self._ensure_synced()
-        q_tokens = {t for t in re.findall(r"[a-z0-9]+", low) if len(t) >= 3 and t not in _STOPWORDS}
-        if len(q_tokens) >= 2:
-            rows = db._fetchall_sync("SELECT DISTINCT title FROM sop_chunks")
-            for r in rows:
-                title_toks = {t for t in re.findall(r"[a-z0-9]+", (r["title"] or "").lower()) if len(t) >= 3 and t not in _STOPWORDS}
-                if title_toks and len(q_tokens & title_toks) >= 2:
-                    return {"show_sop": True, "explicit": False, "query": cleaned}
+        # Dynamic check for newly added SOP files: requires both a rule/screening cue and >=2 distinctive title words
+        if _SOP_DYNAMIC_CUE_RE.search(eval_text):
+            self._ensure_synced()
+            ignored = _STOPWORDS | _SEARCH_TAXONOMY_STOPWORDS | {"customer", "email", "request", "change"}
+            q_tokens = {t for t in re.findall(r"[a-z0-9]+", eval_text.lower()) if len(t) >= 3 and t not in ignored}
+            if len(q_tokens) >= 2:
+                rows = db._fetchall_sync("SELECT DISTINCT title FROM sop_chunks")
+                for r in rows:
+                    title_toks = {t for t in re.findall(r"[a-z0-9]+", (r["title"] or "").lower()) if len(t) >= 3 and t not in ignored}
+                    if title_toks and len(q_tokens & title_toks) >= 2:
+                        return {"show_sop": True, "explicit": False, "query": eval_text}
 
         return {"show_sop": False, "explicit": False, "query": ""}
 
-    def search(self, query: str, limit: int = 5) -> List[Dict[str, Any]]:
+    def _attach_image_data_uri(self, row: Dict[str, Any]) -> Dict[str, Any]:
+        """Populates `image_data_uri` on an SOP chunk row when a valid image file exists."""
+        row["image_data_uri"] = ""
+        img_p = row.get("image_path") or ""
+        if img_p and Path(img_p).exists():
+            try:
+                mime = mimetypes.guess_type(img_p)[0] or "image/png"
+                b64 = base64.b64encode(Path(img_p).read_bytes()).decode("ascii")
+                row["image_data_uri"] = f"data:{mime};base64,{b64}"
+            except Exception:
+                pass
+        return row
+
+    def get_stats(self) -> Dict[str, Any]:
+        """Returns indexed SOP/policy document inventory, chunk counts, and sync metadata."""
+        self._ensure_synced()
+        files = [
+            dict(r)
+            for r in db._fetchall_sync(
+                "SELECT filename, sha1, mtime, size, chunk_count, synced_at "
+                "FROM sop_files ORDER BY filename ASC"
+            )
+        ]
+        cat_rows = db._fetchall_sync(
+            "SELECT category, COUNT(*) AS chunk_count, COUNT(DISTINCT source_file) AS doc_count "
+            "FROM sop_chunks GROUP BY category ORDER BY category ASC"
+        )
+        by_category = {
+            (r["category"] or "guideline").lower(): {
+                "chunks": int(r["chunk_count"] or 0),
+                "documents": int(r["doc_count"] or 0),
+            }
+            for r in cat_rows
+        }
+        tot_chunks = int((db._fetchone_sync("SELECT COUNT(*) AS c FROM sop_chunks") or {}).get("c", 0))
+        last_sync = (db._fetchone_sync("SELECT MAX(synced_at) AS ls FROM sop_files") or {}).get("ls") or ""
+        return {
+            "sop_dir": str(self.sop_dir),
+            "total_files": len(files),
+            "total_chunks": tot_chunks,
+            "by_category": by_category,
+            "files": files,
+            "last_synced_at": last_sync,
+        }
+
+    def browse(
+        self,
+        query: str = "",
+        category: Optional[str] = None,
+        source_file: Optional[str] = None,
+        limit: int = 30,
+    ) -> List[Dict[str, Any]]:
+        """Lists or searches SOP & Policy chunks filtered cleanly by optional category or file."""
+        clean_q = re.sub(r"\s+", " ", (query or "").strip())
+        if clean_q:
+            return self.search(
+                query=clean_q,
+                limit=limit,
+                category=category,
+                source_file=source_file,
+            )
+
+        self._ensure_synced()
+        clauses: List[str] = []
+        params: List[Any] = []
+        cat_clean = (category or "").strip().lower()
+        if cat_clean and cat_clean != "all":
+            clauses.append("LOWER(category) = ?")
+            params.append(cat_clean)
+        file_clean = (source_file or "").strip()
+        if file_clean and file_clean != "all":
+            clauses.append("source_file = ?")
+            params.append(file_clean)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(max(1, int(limit)))
+        rows = db._fetchall_sync(
+            f"SELECT * FROM sop_chunks {where_sql} ORDER BY category ASC, source_file ASC, id ASC LIMIT ?",
+            tuple(params),
+        )
+        results: List[Dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            item["score"] = 0.0
+            results.append(self._attach_image_data_uri(item))
+        return results
+
+    def save_uploaded_document(self, filename: str, file_bytes: bytes) -> Dict[str, Any]:
+        """Saves a validated SOP/policy document into `SOPs & Policies` and triggers immediate re-sync."""
+        clean_name = Path(str(filename or "")).name
+        if not clean_name or clean_name.startswith("."):
+            raise ValueError("Invalid filename.")
+        ext = Path(clean_name).suffix.lower()
+        if ext not in _SUPPORTED_EXTS:
+            raise ValueError(
+                f"Unsupported file format '{ext}'. Supported formats: {', '.join(sorted(_SUPPORTED_EXTS))}"
+            )
+        if not file_bytes:
+            raise ValueError("Uploaded file is empty.")
+
+        target_dir = self.sop_dir
+        target_dir.mkdir(parents=True, exist_ok=True)
+        dest_path = (target_dir / clean_name).resolve()
+        if dest_path.parent != target_dir.resolve():
+            raise ValueError("Path traversal blocked.")
+
+        dest_path.write_bytes(file_bytes)
+        sync_res = self.sync_documents(force=True)
+        return {
+            "saved_file": clean_name,
+            "file_size": len(file_bytes),
+            "sync_result": sync_res,
+        }
+
+    def search(
+        self,
+        query: str,
+        limit: int = 5,
+        category: Optional[str] = None,
+        source_file: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         """Searches indexed SOPs & Policies using FTS5 BM25 + document title affinity."""
         self._ensure_synced()
         clean_q = re.sub(r"\s+", " ", (query or "").strip())
@@ -484,6 +628,10 @@ class SOPPolicyService:
             raw_tokens = [t for t in re.findall(r"[a-z0-9]+", clean_q.lower()) if len(t) >= 2]
         if not raw_tokens:
             return []
+
+        domain_tokens = [t for t in raw_tokens if t not in _SEARCH_TAXONOMY_STOPWORDS]
+        if domain_tokens:
+            raw_tokens = domain_tokens
 
         expanded: List[str] = []
         seen_t: Set[str] = set()
@@ -520,6 +668,13 @@ class SOPPolicyService:
             all_rows = db._fetchall_sync("SELECT *, 1.0 AS fts_score FROM sop_chunks")
             candidates = [dict(r) for r in all_rows]
 
+        cat_clean = (category or "").strip().lower()
+        file_clean = (source_file or "").strip()
+        if cat_clean and cat_clean != "all":
+            candidates = [r for r in candidates if (r.get("category") or "").lower() == cat_clean]
+        if file_clean and file_clean != "all":
+            candidates = [r for r in candidates if (r.get("source_file") or "") == file_clean]
+
         scored: List[Dict[str, Any]] = []
         low_q = clean_q.lower()
         for row in candidates:
@@ -530,10 +685,10 @@ class SOPPolicyService:
 
             matched_core = 0
             for t in raw_tokens:
-                if t in title_low:
+                if re.search(rf"\b{re.escape(t)}\b", title_low) or (len(t) >= 4 and t in title_low):
                     score += 18.0
                     matched_core += 1
-                elif t in file_low:
+                elif re.search(rf"\b{re.escape(t)}\b", file_low) or (len(t) >= 4 and t in file_low):
                     score += 12.0
                     matched_core += 1
                 if re.search(rf"\b{re.escape(t)}\b", body_low):
@@ -555,18 +710,12 @@ class SOPPolicyService:
                 continue
 
             row["score"] = round(score, 2)
-            row["image_data_uri"] = ""
-            img_p = row.get("image_path") or ""
-            if img_p and Path(img_p).exists():
-                try:
-                    mime = mimetypes.guess_type(img_p)[0] or "image/png"
-                    b64 = base64.b64encode(Path(img_p).read_bytes()).decode("ascii")
-                    row["image_data_uri"] = f"data:{mime};base64,{b64}"
-                except Exception:
-                    pass
             scored.append(row)
 
         scored.sort(key=lambda r: (-r["score"], r["source_file"], r["id"]))
+        if scored and scored[0]["score"] >= 45.0:
+            min_keep = max(22.0, scored[0]["score"] * 0.25)
+            scored = [item for item in scored if item["score"] >= min_keep]
 
         # Limit max 2 chunks per source document (unless fewer sources matched) for broad, clean coverage
         final_rows: List[Dict[str, Any]] = []
@@ -587,7 +736,7 @@ class SOPPolicyService:
                 final_rows.append(item)
                 if len(final_rows) >= limit:
                     break
-        return final_rows[:limit]
+        return [self._attach_image_data_uri(item) for item in final_rows[:limit]]
 
     def format_context_for_llm(self, query: str, matches: List[Dict[str, Any]]) -> str:
         if not matches:

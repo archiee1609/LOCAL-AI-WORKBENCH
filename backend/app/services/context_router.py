@@ -223,3 +223,59 @@ def build_context_scope_note(topic_shifted: bool) -> str:
         "The user switched to a new or independent topic. Respond strictly to the CURRENT user request "
         "using only context provided for this request. Do NOT carry over models, part numbers, or details from unrelated earlier searches."
     )
+
+
+_EMAIL_OR_DOC_REVIEW_RE = re.compile(
+    r"(?:^\s*(?:please\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+|help\s+me\s+|i\s+want\s+you\s+to\s+|kindly\s+)*"
+    r"(?:"
+    r"(?:go\s+thr?ough|read|review|analy[sz]e|inspect|check|evaluate|examine|summari[sz]e|summarise|"
+    r"draft|write|compose|prepare|create|craft|format|send|type|make|reply|respond(?:\s+to)?)"
+    r"\b.{0,50}\b(?:e-?mails?|mails?|messages?|letters?|rebuttals?|complaints?|escalation\s+mails?|threads?|reply|replies|responses?|drafts?)\b"
+    r"|(?:reply|respond)\s+to\s+(?:this|the|a|an|my|customer(?:'s)?)\b"
+    r"|(?:rewrite|rephrase|proofread|polish|improve|translate|summari[sz]e|summarise)\b"
+    r"))"
+    r"|\b(?:draft(?:ing)?\s+(?:a|an|the|this)?\s*(?:e-?mail|mail|message|letter|reply)|"
+    r"(?:e-?mail|mail)\s+(?:draft|template))\b",
+    re.I,
+)
+
+
+def extract_user_instruction_scope(prompt: str) -> Dict[str, Any]:
+    """
+    Separates a user's top-level instruction from any long quoted/pasted email or document body.
+    Prevents domain keywords inside pasted third-party emails (e.g. 'Attached Video', 'ADP claim',
+    'warranty', 'battery') from falsely triggering SOPs, Part Removal Videos, or KB citations.
+    """
+    raw = (prompt or "").strip()
+    if not raw:
+        return {"is_email_or_review_task": False, "instruction_text": "", "has_pasted_body": False}
+
+    is_task = bool(_EMAIL_OR_DOC_REVIEW_RE.search(raw))
+    lines = [ln.strip() for ln in raw.splitlines()]
+    first_line = next((ln for ln in lines if ln), "")
+
+    # Detect pasted email/quote blocks: blank-line break, opening quote after short lead-in, or >= 240 chars total
+    has_pasted_body = False
+    instruction_text = raw
+    m_split = re.search(r'\n\s*\n|\n\s*["\'“]|:\s*\n', raw)
+    if m_split:
+        lead = raw[: m_split.start()].strip()
+        tail = raw[m_split.end() :].strip()
+        if lead and len(lead) <= 220 and len(tail) >= 80:
+            instruction_text = lead
+            has_pasted_body = True
+    elif len(raw) > 260 and first_line and len(first_line) <= 180:
+        instruction_text = first_line
+        has_pasted_body = True
+
+    if is_task and has_pasted_body:
+        # Double check lead line itself describes the task if multiline split didn't catch inline quote
+        m_quote = re.search(r'\s+["“](?:Dear|Hi|Hello|Subject:|Reference:|Re:)', instruction_text, re.I)
+        if m_quote and m_quote.start() >= 8:
+            instruction_text = instruction_text[: m_quote.start()].strip()
+
+    return {
+        "is_email_or_review_task": is_task,
+        "instruction_text": instruction_text or raw,
+        "has_pasted_body": has_pasted_body,
+    }

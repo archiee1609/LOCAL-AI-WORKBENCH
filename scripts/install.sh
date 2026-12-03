@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ========================================================
-#       ISOTOPE - AI COMPANION INSTALLATION SCRIPT
+#         LENAI – YOUR INTELLIGENCE. YOUR WAY INSTALLER
 #       Supports macOS (Apple Silicon & Intel) & Linux
 # ========================================================
 
@@ -12,7 +12,7 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${ROOT_DIR}"
 
 echo "========================================================"
-echo "     ISOTOPE - AI COMPANION INSTALLATION SCRIPT         "
+echo "      LENAI – YOUR INTELLIGENCE. YOUR WAY INSTALLER     "
 echo "========================================================"
 echo ""
 

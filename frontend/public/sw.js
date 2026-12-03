@@ -1,9 +1,12 @@
-// Isotope - AI Companion - Progressive Web App Service Worker
-const CACHE_NAME = 'isotope-shell-v1';
+// LenAI – Your Intelligence. Your Way - Progressive Web App Service Worker
+const CACHE_NAME = 'lenai-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
+  '/backgrounds/cyber_neural_bg.jpg',
+  '/backgrounds/light_neural_bg.jpg',
+  '/icons/logo-sm.png',
   '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -56,7 +59,7 @@ self.addEventListener('fetch', (event) => {
       fetch(event.request).catch(async () => {
         const cache = await caches.open(CACHE_NAME);
         const cachedIndex = await cache.match('/index.html');
-        return cachedIndex || new Response('Offline: Isotope server is currently unavailable.', {
+        return cachedIndex || new Response('Offline: LenAI server is currently unavailable.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain' }
         });

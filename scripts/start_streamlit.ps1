@@ -1,8 +1,8 @@
-# Isotope - AI Companion - Streamlit PowerShell Launch Script
+﻿# LenAI – Your Intelligence. Your Way - Streamlit PowerShell Launch Script
 $ErrorActionPreference = "Continue"
 
 Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host "     ISOTOPE - AI COMPANION STREAMLIT LAUNCHER" -ForegroundColor Cyan
+Write-Host "   LENAI – YOUR INTELLIGENCE. YOUR WAY STREAMLIT LAUNCHER" -ForegroundColor Cyan
 Write-Host "========================================================`n" -ForegroundColor Cyan
 
 $rootDir = Split-Path -Parent $PSScriptRoot
@@ -22,7 +22,7 @@ try {
 }
 
 
-Write-Host "`n[*] Starting Isotope via Streamlit at http://127.0.0.1:8501..." -ForegroundColor Green
+Write-Host "`n[*] Starting LenAI – Your Intelligence. Your Way via Streamlit at http://127.0.0.1:8501..." -ForegroundColor Green
 Write-Host "[*] Opening browser..." -ForegroundColor Gray
 Start-Process "http://127.0.0.1:8501"
 

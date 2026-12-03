@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ========================================================
-#       ISOTOPE - AI COMPANION BACKEND LAUNCH SCRIPT
+#       LENAI – YOUR INTELLIGENCE. YOUR WAY LAUNCH SCRIPT
 #       Supports macOS (Apple Silicon & Intel) & Linux
 # ========================================================
 
@@ -10,7 +10,7 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${ROOT_DIR}"
 
 echo "========================================================"
-echo "        ISOTOPE - AI COMPANION LAUNCH SCRIPT            "
+echo "     LENAI – YOUR INTELLIGENCE. YOUR WAY LAUNCH SCRIPT  "
 echo "========================================================"
 echo ""
 
@@ -56,7 +56,7 @@ fi
 # 2. Open browser
 URL="http://127.0.0.1:8000"
 echo ""
-echo "[*] Starting Isotope server at ${URL}..."
+echo "[*] Starting LenAI – Your Intelligence. Your Way server at ${URL}..."
 echo "[*] Press Ctrl+C to stop the application."
 echo ""
 

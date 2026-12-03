@@ -16,7 +16,9 @@ import {
   Bot,
   Brain,
   Download,
-  Monitor
+  Monitor,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { ModelDetails } from '../types';
 
@@ -40,6 +42,8 @@ interface HeaderProps {
   ollamaOnline: boolean;
   comfyOnline: boolean;
   workspacePath: string;
+  theme?: 'dark' | 'light';
+  setTheme?: (theme: 'dark' | 'light') => void;
   onOpenModelManager?: () => void;
 }
 
@@ -52,6 +56,8 @@ export const Header: React.FC<HeaderProps> = ({
   ollamaOnline,
   comfyOnline,
   workspacePath,
+  theme = 'dark',
+  setTheme,
   onOpenModelManager
 }) => {
   const navItems: Array<{ id: NavItem; label: string; icon: React.ReactNode; isFlagship?: boolean; badge?: string }> = [
@@ -102,7 +108,7 @@ export const Header: React.FC<HeaderProps> = ({
         setDeferredPrompt(null);
       }
     } else {
-      alert('To install Isotope - AI Companion as an app:\n\n1. Look for the Install icon (⊞ or ⬇) in your browser address bar (top-right).\n2. Or open your browser menu (⋮) and click "Install Isotope - AI Companion".');
+      alert('To install LenAI – Your Intelligence. Your Way as an app:\n\n1. Look for the Install icon (⊞ or ⬇) in your browser address bar (top-right).\n2. Or open your browser menu (⋮) and click "Install LenAI – Your Intelligence. Your Way".');
     }
   };
 
@@ -111,17 +117,14 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="px-4 py-2.5 flex items-center justify-between gap-3">
         {/* Left: Brand Identity */}
         <div className="flex items-center gap-3 shrink-0">
-          <div
-            className="w-8.5 h-8.5 rounded-xl flex items-center justify-center text-white shadow-sm"
-            style={{
-              background: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)'
-            }}
-          >
-            <Sparkles size={18} />
-          </div>
+          <img
+            src="/icons/logo-sm.png"
+            alt="LenAI Logo"
+            className="w-8.5 h-8.5 rounded-full object-cover shadow-sm ring-1 ring-red-500/40"
+          />
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-sm text-slate-900 tracking-tight">ISOTOPE</span>
+              <span className="font-extrabold text-sm text-slate-900 tracking-tight">LenAI</span>
               <span className="badge badge-success text-[10px] py-0.5 px-1.5 font-bold">
                 Local-First
               </span>
@@ -231,12 +234,24 @@ export const Header: React.FC<HeaderProps> = ({
               <span>{folderName}</span>
             </div>
 
+            {/* Theme Mode Switcher (Dark / Light) */}
+            {setTheme && (
+              <button
+                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-2xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/90 shadow-2xs transition cursor-pointer"
+                title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+              >
+                {theme === 'dark' ? <Sun size={12} className="text-amber-500" /> : <Moon size={12} className="text-indigo-500" />}
+                <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+              </button>
+            )}
+
             {/* Install Desktop App (PWA) Button */}
             {!isStandalone ? (
               <button
                 onClick={handleInstallApp}
                 className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-2xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 shadow-2xs transition"
-                title="Install Isotope - AI Companion as a Native Web App"
+                title="Install LenAI – Your Intelligence. Your Way as a Native Web App"
               >
                 <Download size={12} />
                 <span>Install App</span>

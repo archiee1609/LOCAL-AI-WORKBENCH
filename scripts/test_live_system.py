@@ -14,7 +14,7 @@ BASE_URL = "http://127.0.0.1:8000"
 async def run_comprehensive_system_check():
     results = {}
     print("=" * 60)
-    print("  ISOTOPE - AI COMPANION - COMPREHENSIVE LIVE SYSTEM TEST")
+    print("  LENAI – YOUR INTELLIGENCE. YOUR WAY - COMPREHENSIVE LIVE SYSTEM TEST")
     print("=" * 60)
 
     async with httpx.AsyncClient(timeout=120.0) as client:
@@ -24,7 +24,7 @@ async def run_comprehensive_system_check():
             r = await client.get(f"{BASE_URL}/")
             assert r.status_code == 200
             assert "<!DOCTYPE html>" in r.text
-            assert "Isotope - AI Companion" in r.text
+            assert "LenAI – Your Intelligence. Your Way" in r.text
             print("  [PASS] Root endpoint correctly serves compiled React SPA index.html")
             results["root_frontend"] = "PASS"
         except Exception as e:

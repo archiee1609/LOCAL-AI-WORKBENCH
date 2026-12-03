@@ -13,7 +13,6 @@ import {
   Bot,
   User,
   AlertTriangle,
-  Sparkles,
   RefreshCw,
   X,
   Mic,
@@ -535,16 +534,12 @@ export const ChatPage: React.FC<ChatPageProps> = ({ selectedModel, models, ollam
         <div className="flex-1 overflow-y-auto px-6 py-6 flex flex-col gap-5">
           {messages.length === 0 && !streamingContent && (
             <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-muted max-w-lg mx-auto">
-              <div
-                className="w-14 h-14 rounded-2xl flex items-center justify-center text-white mb-4 shadow-xl"
-                style={{
-                  background: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)',
-                  boxShadow: '0 4px 20px rgba(99, 102, 241, 0.35)'
-                }}
-              >
-                <Sparkles size={26} />
-              </div>
-              <h3 className="text-base font-bold text-main mb-1.5">Welcome to Isotope</h3>
+              <img
+                src="/icons/logo-sm.png"
+                alt="LenAI Logo"
+                className="w-14 h-14 rounded-full object-cover mb-4 ring-2 ring-red-500/40 shadow-xl"
+              />
+              <h3 className="text-base font-bold text-main mb-1.5">Welcome to LenAI – Your Intelligence. Your Way</h3>
               <p className="text-xs text-muted leading-relaxed mb-6">
                 Private, local-first intelligence running natively on your workstation. No cloud API keys or telemetry.
               </p>

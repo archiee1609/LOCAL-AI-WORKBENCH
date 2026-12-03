@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 
 echo ========================================================
-echo       ISOTOPE - AI COMPANION INSTALLATION SCRIPT
+echo         LENAI – YOUR INTELLIGENCE. YOUR WAY INSTALLER
 echo ========================================================
 echo.
 

@@ -3,53 +3,99 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   ISOTOPE - AI COMPANION - PROFESSIONAL & FRIENDLY LIGHT THEME
-   Modern, Clean, High-Legibility Workstation Design System
+   LENAI – YOUR INTELLIGENCE. YOUR WAY - DUAL LIGHT & DARK THEME SYSTEM
+   Dynamic background + crisp adaptive contrast for both modes
    ========================================================================== */
 
-:root {
-  /* Surface & Canvas Colors - Crisp, Modern Light Theme */
-  --bg-canvas: #f8fafc;        /* Slate-50: calming, gentle backdrop */
-  --bg-sidebar: #f8fafc;       /* Slate-50: navigation and drawer surfaces */
-  --bg-panel: #ffffff;         /* Pure white: primary panels & headers */
-  --bg-card: #ffffff;          /* Pure white: content cards */
-  --bg-card-hover: #f1f5f9;    /* Slate-100: interactive card hover */
-  --bg-input: #ffffff;         /* Pure white: input fields */
+:root, body.light {
+  /* Surface & Canvas Colors - Light Mode */
+  --bg-canvas: #f8fafc;
+  --bg-dynamic-image:
+    radial-gradient(circle at 12% 14%, rgba(239, 68, 68, 0.06) 0%, transparent 40%),
+    radial-gradient(circle at 88% 85%, rgba(79, 70, 229, 0.08) 0%, transparent 42%),
+    linear-gradient(180deg, rgba(248, 250, 252, 0.68) 0%, rgba(241, 245, 249, 0.86) 100%),
+    url('/backgrounds/light_neural_bg.jpg');
+  --bg-sidebar: rgba(248, 250, 252, 0.92);
+  --bg-panel: rgba(255, 255, 255, 0.92);
+  --bg-card: rgba(255, 255, 255, 0.94);
+  --bg-card-hover: #f1f5f9;
+  --bg-input: #ffffff;
   --bg-input-focus: #ffffff;
-  --bg-subtle: #f8fafc;        /* Subtle contrast section fill */
+  --bg-subtle: #f8fafc;
 
-  /* Typography Colors - High Contrast, Crystal Clear Legibility */
-  --text-main: #0f172a;        /* Slate-900: primary headings and body */
-  --text-muted: #475569;       /* Slate-600: secondary descriptions and instructions */
-  --text-dim: #94a3b8;         /* Slate-400: captions, placeholders, subtle metadata */
+  /* Typography Colors - Light Mode */
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --text-dim: #94a3b8;
 
-  /* Borders & Dividers */
-  --border-subtle: #f1f5f9;    /* Slate-100: minimal dividers */
-  --border-main: #e2e8f0;      /* Slate-200: crisp clean structure */
+  /* Borders & Dividers - Light Mode */
+  --border-subtle: #f1f5f9;
+  --border-main: #e2e8f0;
   --border-card: #e2e8f0;
-  --border-active: #6366f1;    /* Indigo-500: active focus */
+  --border-active: #6366f1;
 
-  /* Brand Accents - Vibrant & Friendly Indigo */
-  --accent: #4f46e5;           /* Indigo-600 */
-  --accent-hover: #4338ca;     /* Indigo-700 */
-  --accent-soft: #eef2ff;      /* Indigo-50: friendly highlight fill */
+  /* Brand Accents */
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
   --accent-glow: rgba(79, 70, 229, 0.15);
 
   /* Status Colors */
-  --success: #059669;          /* Emerald-600 */
-  --success-soft: #ecfdf5;     /* Emerald-50 */
-  --warning: #d97706;          /* Amber-600 */
-  --warning-soft: #fffbeb;     /* Amber-50 */
-  --danger: #dc2626;           /* Red-600 */
-  --danger-soft: #fef2f2;      /* Red-50 */
+  --success: #059669;
+  --success-soft: #ecfdf5;
+  --warning: #d97706;
+  --warning-soft: #fffbeb;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
 
   /* Fonts */
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
 }
 
-/* Enforce pure light mode across all selectors */
-body, body.light {
+body.dark, html.dark {
+  /* Surface & Canvas Colors - Dark Mode */
+  --bg-canvas: #060911;
+  --bg-dynamic-image:
+    radial-gradient(circle at 14% 12%, rgba(239, 68, 68, 0.10) 0%, transparent 42%),
+    radial-gradient(circle at 86% 88%, rgba(56, 189, 248, 0.12) 0%, transparent 44%),
+    linear-gradient(180deg, rgba(6, 9, 17, 0.60) 0%, rgba(6, 9, 17, 0.88) 100%),
+    url('/backgrounds/cyber_neural_bg.jpg');
+  --bg-sidebar: rgba(8, 12, 22, 0.94);
+  --bg-panel: rgba(13, 20, 36, 0.90);
+  --bg-card: rgba(15, 23, 42, 0.88);
+  --bg-card-hover: rgba(30, 41, 59, 0.92);
+  --bg-input: rgba(15, 23, 42, 0.92);
+  --bg-input-focus: rgba(15, 23, 42, 0.98);
+  --bg-subtle: rgba(15, 23, 42, 0.65);
+
+  /* Typography Colors - Dark Mode */
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+
+  /* Borders & Dividers - Dark Mode */
+  --border-subtle: rgba(56, 189, 248, 0.18);
+  --border-main: rgba(56, 189, 248, 0.25);
+  --border-card: rgba(56, 189, 248, 0.25);
+  --border-active: #38bdf8;
+
+  /* Brand Accents - Dark Mode */
+  --accent: #38bdf8;
+  --accent-hover: #0ea5e9;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-glow: rgba(56, 189, 248, 0.25);
+
+  --success: #34d399;
+  --success-soft: rgba(16, 185, 129, 0.16);
+  --warning: #fbbf24;
+  --warning-soft: rgba(245, 158, 11, 0.16);
+  --danger: #f87171;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+}
+
+/* Dynamic canvas applying mode background smoothly */
+body, body.light, body.dark {
   font-family: var(--font-sans);
   background-color: var(--bg-canvas);
   color: var(--text-main);
@@ -57,6 +103,63 @@ body, body.light {
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.25s ease, color 0.2s ease;
+}
+
+.bg-dynamic-canvas {
+  background-color: var(--bg-canvas);
+  background-image: var(--bg-dynamic-image);
+  background-size: cover;
+  background-position: center center;
+  transition: background-color 0.25s ease;
+}
+
+/* Dark mode adapters for Tailwind utility classes across React pages */
+body.dark header {
+  background-color: rgba(10, 16, 30, 0.88) !important;
+  border-color: rgba(56, 189, 248, 0.22) !important;
+}
+body.dark .bg-white,
+body.dark .bg-white\/95 {
+  background-color: var(--bg-card) !important;
+}
+body.dark .bg-slate-50,
+body.dark .bg-slate-50\/90,
+body.dark .bg-slate-100 {
+  background-color: rgba(15, 23, 42, 0.82) !important;
+}
+body.dark .text-slate-900,
+body.dark .text-slate-800 {
+  color: #f8fafc !important;
+}
+body.dark .text-slate-600,
+body.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+body.dark .border-slate-200,
+body.dark .border-slate-200\/90,
+body.dark .border-slate-200\/80 {
+  border-color: rgba(56, 189, 248, 0.22) !important;
+}
+body.dark .input-text,
+body.dark .input-select,
+body.dark .input-textarea,
+body.dark .btn-secondary,
+body.dark .diff-container,
+body.dark .markdown-body pre,
+body.dark .markdown-body blockquote,
+body.dark .markdown-body th {
+  background-color: rgba(15, 23, 42, 0.88) !important;
+  color: var(--text-main) !important;
+  border-color: var(--border-main) !important;
+}
+body.dark .markdown-body pre code {
+  color: #e2e8f0 !important;
+}
+body.dark .markdown-body code {
+  background-color: rgba(30, 41, 59, 0.90) !important;
+  border-color: rgba(56, 189, 248, 0.25) !important;
+  color: #38bdf8 !important;
 }
 
 * {
